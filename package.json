@@ -1,0 +1,35 @@
+{
+  "name": "wdk-protocol-x402-evm",
+  "version": "0.0.0",
+  "description": "x402 buyer module for WDK: pay for APIs with a WDK wallet, within app-defined limits.",
+  "license": "Apache-2.0",
+  "main": "index.js",
+  "type": "module",
+  "types": "./types/index.d.ts",
+  "scripts": {
+    "build:types": "tsc",
+    "lint": "standard",
+    "lint:fix": "standard --fix",
+    "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests"
+  },
+  "devDependencies": {
+    "cross-env": "7.0.3",
+    "jest": "30.4.2",
+    "standard": "17.1.2",
+    "typescript": "5.8.3"
+  },
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./index.js"
+    },
+    "./package": {
+      "default": "./package.json"
+    }
+  },
+  "standard": {
+    "ignore": [
+      "tests/**/*.js"
+    ]
+  }
+}

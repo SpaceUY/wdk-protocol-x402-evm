@@ -30,16 +30,21 @@ If something breaks halfway, the module checks what really happened before tryin
 
 | Folder | What goes here |
 | --- | --- |
+| `src/types.js`, `src/errors.js` | The shared shapes and error codes. The contract between devs. |
 | `src/client/` | Asks the API and handles the `402` answer. |
+| `src/authorization/` | Checks the rules, reserves the money, signs once. |
 | `src/networks/` | Picks a network that has enough balance. |
 | `src/budget/` | Keeps track of how much was spent or reserved. |
 | `src/reconcile/` | Recovers payments that got stuck or unclear. |
 | `src/events/` | Tells the app what happened: rejected, signed, pending, settled. |
-| `tests/` | Tests for the module. |
-| `demo/seller-api/` | A small fake API that charges for `GET /report`. |
-| `demo/sqlite-store/` | An example store that uses SQLite. |
+| `tests/` | Tests. `tests/fakes/` has stand-ins for parts another dev is still building. |
+| `docs/task-split.md` | Who builds what, in what order, and how we know it is done. |
 
-The demo will also have two scripts, `manual.ts` and `with-module.ts`. They do the same thing, one by hand and one with this module, so we can compare them.
+The demo lives in a separate repo, `wdk-x402-demo`. It has a small fake API that charges for `GET /report`, a SQLite store, and two scripts, `manual.ts` and `with-module.ts`. They do the same thing, one by hand and one with this module, so we can compare them.
+
+## Where the code is
+
+Every function is a placeholder that throws `Not implemented`, with a `TODO` that names the task that fills it in.
 
 ## First goal
 
