@@ -630,3 +630,38 @@ describe('payments.reconcile', () => {
     await expect(client.payments.reconcile('nope')).rejects.toThrow('Unknown payment')
   })
 })
+
+describe('config validation', () => {
+  const validConfig = () => ({
+    networks: [{ network: NETWORK, getAccount: async () => createFakeAccount({ address: PAYER }) }],
+    assets: ASSET_CATALOG,
+    rules: { allowedOrigins: [SELLER], allowedRecipients: [PAY_TO], maxPerPayment: { USDC: 50_000n }, maxValiditySeconds: 300 },
+    budget: { id: 'budget-1', dailyLimits: { USDC: 1_000_000n }, store: createFakeSpendStore() },
+    chain: {}
+  })
+
+  test('accepts a complete config', () => {
+    expect(() => createX402Client(validConfig())).not.toThrow()
+  })
+
+  test.each([
+    ['no networks', (c) => { c.networks = [] }, /networks/],
+    ['a network without getAccount', (c) => { c.networks = [{ network: NETWORK }] }, /getAccount/],
+    ['no assets', (c) => { c.assets = [] }, /assets/],
+    ['allowedOrigins that is not a list', (c) => { c.rules.allowedOrigins = SELLER }, /allowedOrigins/],
+    ['allowedRecipients that is not a list', (c) => { c.rules.allowedRecipients = undefined }, /allowedRecipients/],
+    ['a maxPerPayment as number', (c) => { c.rules.maxPerPayment = { USDC: 50_000 } }, /maxPerPayment/],
+    ['no maxValiditySeconds', (c) => { delete c.rules.maxValiditySeconds }, /maxValiditySeconds/],
+    ['a maxValiditySeconds of zero', (c) => { c.rules.maxValiditySeconds = 0 }, /maxValiditySeconds/],
+    ['a fractional maxValiditySeconds', (c) => { c.rules.maxValiditySeconds = 1.5 }, /maxValiditySeconds/],
+    ['an empty budget id', (c) => { c.budget.id = '' }, /budget\.id/],
+    ['dailyLimits as number', (c) => { c.budget.dailyLimits = { USDC: 1_000_000 } }, /dailyLimits/],
+    ['a store without reservePending', (c) => { delete c.budget.store.reservePending }, /store/],
+    ['no chain', (c) => { delete c.chain }, /chain/]
+  ])('rejects %s when the client is created', (_name, mutate, message) => {
+    const config = validConfig()
+    mutate(config)
+
+    expect(() => createX402Client(config)).toThrow(message)
+  })
+})

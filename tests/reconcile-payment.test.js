@@ -2,6 +2,7 @@ import { jest } from '@jest/globals'
 
 import { createMemorySpendStore } from '../src/budget/create-memory-spend-store.js'
 import { createX402Client } from '../src/client/create-x402-client.js'
+import { ASSET_CATALOG } from '../src/networks/asset-catalog.js'
 import { reconcilePayment } from '../src/reconcile/reconcile-payment.js'
 import { createFakeChain } from './fakes/fake-chain.js'
 
@@ -281,8 +282,8 @@ describe('reconcilePayment: repeating', () => {
 
 describe('client.payments.reconcile', () => {
   const clientOver = (store, chain, onPaymentEvent) => createX402Client({
-    networks: [],
-    assets: [],
+    networks: [{ network: NETWORK, getAccount: async () => { throw new Error('not used') } }],
+    assets: ASSET_CATALOG,
     rules: { allowedOrigins: [], allowedRecipients: [], maxPerPayment: {}, maxValiditySeconds: 300 },
     budget: { id: 'budget-1', dailyLimits: {}, store },
     chain,

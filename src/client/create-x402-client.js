@@ -68,11 +68,34 @@ async function fingerprintOf (target) {
   return toHex(new Uint8Array(digest))
 }
 
+const STORE_METHODS = ['get', 'getReserved', 'reservePending', 'confirm', 'release']
+const isNonEmptyList = (value) => Array.isArray(value) && value.length > 0
+const isBigintMap = (value) => value !== null && typeof value === 'object' && Object.values(value).every((amount) => typeof amount === 'bigint')
+
+// Fails when the client is created, not at the first payment: a bad rule would otherwise end as a confusing rejection.
+/** @param {X402ClientConfig} config */
+function assertValidConfig ({ networks, assets, rules, budget, chain }) {
+  const problem = (/** @type {string} */ message) => { throw new Error(`Invalid client config: ${message}`) }
+  if (!isNonEmptyList(networks) || !networks.every((entry) => typeof entry?.network === 'string' && typeof entry.getAccount === 'function')) {
+    problem('networks must be a non-empty list of { network, getAccount }')
+  }
+  if (!isNonEmptyList(assets)) problem('assets must be a non-empty list')
+  if (!Array.isArray(rules?.allowedOrigins)) problem('rules.allowedOrigins must be a list')
+  if (!Array.isArray(rules.allowedRecipients)) problem('rules.allowedRecipients must be a list')
+  if (!isBigintMap(rules.maxPerPayment)) problem('rules.maxPerPayment must map each asset to a bigint')
+  if (!Number.isSafeInteger(rules.maxValiditySeconds) || rules.maxValiditySeconds <= 0) problem('rules.maxValiditySeconds must be a positive integer')
+  if (typeof budget?.id !== 'string' || budget.id === '') problem('budget.id must be a non-empty string')
+  if (!isBigintMap(budget.dailyLimits)) problem('budget.dailyLimits must map each asset to a bigint')
+  if (!STORE_METHODS.every((method) => typeof budget.store?.[method] === 'function')) problem(`budget.store must implement ${STORE_METHODS.join(', ')}`)
+  if (chain === null || typeof chain !== 'object') problem('chain must be an object')
+}
+
 /**
  * @param {X402ClientConfig} config
  * @returns {X402Client}
  */
 export function createX402Client (config) {
+  assertValidConfig(config)
   const { networks, assets, rules, budget, onPaymentEvent, createCodec = createX402Codec, now = Date.now } = config
   const { store } = budget
   const doFetch = config.fetch ?? ((input, init) => globalThis.fetch(input, init))
