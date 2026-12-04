@@ -10,6 +10,14 @@
  * @returns {Promise<void>}
  */
 export async function emitPaymentEvent (handler, event) {
-  // TODO(B4): swallow and report handler errors without rethrowing.
-  throw new Error('Not implemented')
+  if (!handler) return
+  // Copy only the typedef fields: whatever else the caller holds (signature, URL) never reaches the app.
+  const { type, paymentId, network, assetId, amount, code, txHash } = event
+  const fields = Object.entries({ type, paymentId, network, assetId, amount, code, txHash }).filter(([, value]) => value !== undefined)
+  const safe = /** @type {PaymentEvent} */ (Object.fromEntries(fields))
+  try {
+    await handler(safe)
+  } catch {
+    // The app callback is not part of the payment: its failure must not change it, and there is no safe place to log it.
+  }
 }
