@@ -12,11 +12,16 @@
     "lint:fix": "standard --fix",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest --passWithNoTests"
   },
+  "dependencies": {
+    "@x402/core": "2.33.0"
+  },
   "devDependencies": {
+    "@x402/evm": "2.33.0",
     "cross-env": "7.0.3",
     "jest": "30.4.2",
     "standard": "17.1.2",
-    "typescript": "5.8.3"
+    "typescript": "5.8.3",
+    "viem": "2.58.10"
   },
   "exports": {
     ".": {
