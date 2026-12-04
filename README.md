@@ -1,6 +1,6 @@
 # wdk-protocol-x402-evm
 
-> Status: first draft. This repo only defines the structure and the idea. Nothing is implemented yet.
+> Status: stage 1 (testnet only). The payment flow works end to end with the in-memory store; the SQLite store lives in the demo repo. It has not been run on Base Sepolia with real money yet.
 
 ## What is this?
 
@@ -40,11 +40,45 @@ If something breaks halfway, the module checks what really happened before tryin
 | `tests/` | Tests. `tests/fakes/` has stand-ins for parts another dev is still building. |
 | `docs/task-split.md` | Who builds what, in what order, and how we know it is done. |
 
-The demo lives in a separate repo, `wdk-x402-demo`. It has a small fake API that charges for `GET /report`, a SQLite store, and two scripts, `manual.ts` and `with-module.ts`. They do the same thing, one by hand and one with this module, so we can compare them.
+The demo lives in a separate repo, `wdk-x402-demo`. It has a small fake API that charges for `GET /report`, a SQLite store, and two scripts, `manual.ts` (still to be written) and `with-module.ts`. They do the same thing, one by hand and one with this module, so we can compare them.
+
+## How to use it
+
+```js
+import { ASSET_CATALOG, createMemorySpendStore, createRpcChainView, createX402Client } from 'wdk-protocol-x402-evm'
+
+const client = createX402Client({
+  networks: [{ network: 'eip155:84532', getAccount: async () => account }], // account: getAddress, getTokenBalance, signTypedData
+  assets: ASSET_CATALOG,
+  rules: {
+    allowedOrigins: ['https://api.example.com'],
+    allowedRecipients: ['0x...'],
+    maxPerPayment: { USDC: 20_000n }, // 0.02 USDC, in minimum units
+    maxValiditySeconds: 300
+  },
+  budget: { id: 'my-app', dailyLimits: { USDC: 50_000n }, store: createMemorySpendStore() },
+  chain: createRpcChainView({ rpcUrls: { 'eip155:84532': 'https://sepolia.base.org' } }),
+  onPaymentEvent: (event) => console.log(event.type, event.paymentId)
+})
+
+const result = await client.fetch('https://api.example.com/report', { paymentId: 'order-1' })
+// result.status: 'free' | 'settled' | 'pending' | 'rejected' | 'released'
+// A 'pending' payment is settled or released later with: await client.payments.reconcile('order-1')
+```
+
+- Amounts are always `bigint` in minimum units. The client checks the config when it is created and throws if something is missing.
+- The same `paymentId` never pays twice. Use a new one for each purchase.
+- The types of the config and the results are exported, for example `Rules`, `SpendStore` and `PaymentResult`.
+- `createMemorySpendStore` is for tests: it forgets everything on restart. An app needs a persistent store with the `SpendStore` contract; the demo repo has one on SQLite.
 
 ## Where the code is
 
-Every function is a placeholder that throws `Not implemented`, with a `TODO` that names the task that fills it in.
+| Part | Status |
+| --- | --- |
+| Client, payment codec, network choice, rules and signing, reconcile | Done. |
+| In-memory store | Done, for tests. |
+| SQLite store, seller API and demo clients | In `wdk-x402-demo`. |
+| Native registration in WDK Core | Stage 2. Not started. |
 
 ## First goal
 
