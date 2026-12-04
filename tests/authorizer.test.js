@@ -1,4 +1,5 @@
 import { createAuthorizer } from '../src/authorization/create-authorizer.js'
+import { createX402Codec } from '../src/client/x402-codec.js'
 import { createMemorySpendStore } from '../src/budget/create-memory-spend-store.js'
 import { ASSET_CATALOG } from '../src/networks/asset-catalog.js'
 import { createFakeAccount } from './fakes/fake-account.js'
@@ -130,6 +131,20 @@ describe('createAuthorizer', () => {
       await expect(ctx.authorizer.authorizePayment(ctx.request({ amount: 20_000 }))).rejects.toBeInstanceOf(TypeError)
       await expectNothingReservedOrSigned(ctx)
     })
+
+    it.each([
+      ['a number amount', { amount: 20_000 }, {}],
+      ['a zero amount', { amount: 0n }, {}],
+      ['a nonce that is not 32 bytes', { nonce: '0x1234' }, {}],
+      ['a validity that ends before it starts', { validBefore: VALID_AFTER }, {}],
+      ['a validAfter too large to be a date', { validAfter: Number.MAX_SAFE_INTEGER - 1000, validBefore: Number.MAX_SAFE_INTEGER - 700 }, {}],
+      ['an empty fingerprint', {}, { fingerprint: '' }],
+      ['a balance that is not a bigint', {}, { observedBalance: 1_000_000 }]
+    ])('throws a TypeError for %s', async (_name, intentOverrides, requestOverrides) => {
+      const ctx = setup()
+      await expect(ctx.authorizer.authorizePayment(ctx.request(intentOverrides, requestOverrides))).rejects.toBeInstanceOf(TypeError)
+      await expectNothingReservedOrSigned(ctx)
+    })
   })
 
   describe('signing', () => {
@@ -153,6 +168,62 @@ describe('createAuthorizer', () => {
       })
       expect(ctx.account.state.signCalls).toBe(1)
       expect(await ctx.store.get(KEY)).toEqual(result.entry)
+    })
+
+    it('signs the typed data rebuilt from the intent, not the object the caller passed', async () => {
+      const ctx = setup()
+      const request = ctx.request()
+      // A getter that tells the truth the first time it is read (the comparison) and lies afterwards (a signer reading it again).
+      let reads = 0
+      const message = { ...request.typedData.message }
+      Object.defineProperty(message, 'value', { enumerable: true, get: () => (++reads === 1 ? 20_000n : 999_999n) })
+
+      const result = await ctx.authorizer.authorizePayment({ ...request, typedData: { ...request.typedData, message } })
+
+      expect(result.status).toBe('signed')
+      expect(ctx.account.state.typedData).toEqual([typedDataOf(request.intent)])
+      expect(ctx.account.state.typedData[0].message.value).toBe(20_000n)
+    })
+
+    it('does not sign when the reservation outcome is not a known one', async () => {
+      const store = { ...createMemorySpendStore(), reservePending: async () => ({ outcome: 'WON', entry: {} }) }
+      const ctx = setup({ store })
+
+      await expect(ctx.authorizer.authorizePayment(ctx.request())).rejects.toThrow(/unknown outcome/)
+      expect(ctx.account.state.signCalls).toBe(0)
+    })
+
+    it('keeps the payment pending when the signer returns something that is not a signature', async () => {
+      const ctx = setup()
+      ctx.account.signTypedData = async () => undefined
+
+      await expect(ctx.authorizer.authorizePayment(ctx.request())).rejects.toThrow(/signer failed/)
+      expect((await ctx.store.get(KEY)).status).toBe('pending')
+    })
+
+    it('works with the real codec: a legitimate offer signs once, a wrong EIP-712 domain does not', async () => {
+      const run = async (domainName) => {
+        const ctx = setup()
+        const { intent, fingerprint, observedBalance } = ctx.request()
+        const raw = { scheme: 'exact', network: NETWORK, asset: USDC.contract, amount: '20000', payTo: PAY_TO, maxTimeoutSeconds: 300, extra: { name: domainName, version: '2' } }
+        const option = { scheme: 'exact', network: NETWORK, asset: USDC.contract, amount: 20_000n, payTo: PAY_TO, maxTimeoutSeconds: 300, raw }
+        const sign = async (typedData) => {
+          const result = await ctx.authorizer.authorizePayment({ intent, fingerprint, typedData, observedBalance })
+          if (result.status !== 'signed') throw result.error ?? new Error(result.status)
+          return result.signature
+        }
+        return { ctx, outcome: await createX402Codec().buildPayment({ option, intent, sign }).then((headers) => ({ headers }), (error) => ({ error })) }
+      }
+
+      const good = await run('USDC')
+      expect(good.outcome.headers['PAYMENT-SIGNATURE']).toEqual(expect.any(String))
+      expect(good.ctx.account.state.signCalls).toBe(1)
+      expect((await good.ctx.store.get(KEY)).status).toBe('pending')
+
+      const bad = await run('USD Coin') // a seller-chosen domain name that is not the catalog one
+      expect(bad.outcome.error.code).toBe('INTENT_MISMATCH')
+      expect(bad.ctx.account.state.signCalls).toBe(0)
+      expect((await bad.ctx.store.get(KEY)).status).toBe('rejected')
     })
   })
 
@@ -275,6 +346,27 @@ describe('createAuthorizer', () => {
       await expect(ctx.authorizer.authorizePayment(ctx.request())).rejects.toMatchObject({ cause: failure })
       expect((await ctx.store.get(KEY)).status).toBe('pending')
       expect(await ctx.store.getReserved({ payer: '0x' + 'aa'.repeat(20), network: NETWORK, asset: USDC.contract })).toBe(20_000n)
+    })
+
+    it('returns existing, already rejected, for the same id after a policy denial', async () => {
+      const denial = Object.assign(new Error('denied'), { name: 'PolicyViolationError' })
+      const ctx = setup({ accountOptions: { signError: denial } })
+      await ctx.authorizer.authorizePayment(ctx.request())
+      const again = await ctx.authorizer.authorizePayment(ctx.request())
+
+      expect(again.status).toBe('existing')
+      expect(again.entry.status).toBe('rejected')
+      expect(ctx.account.state.signCalls).toBe(1)
+    })
+
+    it('throws and keeps the payment pending when releasing after a policy denial fails', async () => {
+      const failure = new Error('database is locked')
+      const denial = Object.assign(new Error('denied'), { name: 'PolicyViolationError' })
+      const store = { ...createMemorySpendStore(), release: async () => { throw failure } }
+      const ctx = setup({ accountOptions: { signError: denial }, store })
+
+      await expect(ctx.authorizer.authorizePayment(ctx.request())).rejects.toMatchObject({ cause: failure })
+      expect((await ctx.store.get(KEY)).status).toBe('pending')
     })
 
     it('does not sign again for the same id after an ambiguous failure', async () => {

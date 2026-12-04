@@ -42,6 +42,8 @@ const TRANSFER_WITH_AUTHORIZATION = [
   { name: 'nonce', type: 'bytes32' }
 ]
 
+const MAX_DATE_SECONDS = 8_640_000_000_000 // the latest instant a JS Date can hold; keeps `utcDay` computable
+
 const sameAddress = (/** @type {string} */ a, /** @type {string} */ b) => a.toLowerCase() === b.toLowerCase()
 const isText = (/** @type {unknown} */ value) => typeof value === 'string' && value.length > 0
 const isHex = (/** @type {unknown} */ value, /** @type {number} */ bytes) => typeof value === 'string' && new RegExp(`^0x[0-9a-fA-F]{${bytes * 2}}$`).test(value)
@@ -68,7 +70,7 @@ function assertShape ({ intent, fingerprint, typedData, observedBalance }) {
     ['payer', isText(intent?.payer)],
     ['payTo', isText(intent?.payTo)],
     ['amount', typeof intent?.amount === 'bigint' && intent.amount > 0n],
-    ['validAfter', Number.isSafeInteger(intent?.validAfter)],
+    ['validAfter', Number.isSafeInteger(intent?.validAfter) && intent.validAfter >= 0 && intent.validAfter <= MAX_DATE_SECONDS],
     ['validBefore', Number.isSafeInteger(intent?.validBefore) && intent.validBefore > intent.validAfter],
     ['nonce', isHex(intent?.nonce, 32)]
   ].filter(([, valid]) => !valid).map(([field]) => field)
@@ -109,14 +111,14 @@ function checkRules (intent, { networks, assets, rules, budget }) {
 }
 
 /**
- * Same value, same shape: bigint and number become text, hex strings lose their case, object keys are sorted.
+ * Same value, same shape: bigint and number become text, addresses and bytes32 lose their case, object keys are sorted.
  * Extra or missing fields and a different order of the type definitions make the result differ.
  * @param {unknown} value
  * @returns {unknown}
  */
 function canonical (value) {
   if (typeof value === 'bigint' || typeof value === 'number') return String(value)
-  if (typeof value === 'string') return /^0x[0-9a-fA-F]*$/.test(value) ? value.toLowerCase() : value
+  if (typeof value === 'string') return /^0x([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(value) ? value.toLowerCase() : value
   if (Array.isArray(value)) return value.map(canonical)
   if (value && typeof value === 'object') {
     return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, inner]) => [key, canonical(inner)]))
@@ -142,8 +144,8 @@ function expectedTypedData (intent, asset) {
       from: intent.payer,
       to: intent.payTo,
       value: intent.amount,
-      validAfter: intent.validAfter,
-      validBefore: intent.validBefore,
+      validAfter: BigInt(intent.validAfter),
+      validBefore: BigInt(intent.validBefore),
       nonce: intent.nonce
     }
   }
@@ -205,24 +207,32 @@ export function createAuthorizer (config) {
       if (reservation.outcome === 'existing') return { status: 'existing', entry: reservation.entry }
       if (reservation.outcome === 'conflict') return denied('PAYMENT_ID_CONFLICT', 'The paymentId already belongs to another resource')
       if (reservation.outcome === 'limit_exceeded') return denied(reservation.code, 'The payment does not fit the budget or the free balance')
+      // Fail closed: only a won reservation may sign, whatever another store implementation answers.
+      if (reservation.outcome !== 'won') throw new Error(`The spend store answered an unknown outcome: ${String(reservation.outcome)}`)
 
       /** Closes our own reservation: from here a denial must not keep budget reserved. */
       const rejectAndRelease = async (/** @type {PaymentErrorCodeName} */ code, /** @type {string} */ message, /** @type {unknown} */ cause) => {
         await infra('releasing', () => store.release(key, { kind: 'rejected_before_signing', code, detail: message }))
-        return denied(code, message, { cause })
+        return denied(code, message, cause === undefined ? undefined : { cause })
       }
 
-      if (canonicalJson(typedData) !== canonicalJson(expectedTypedData(intent, asset))) {
+      const expected = expectedTypedData(intent, asset)
+      if (canonicalJson(typedData) !== canonicalJson(expected)) {
         return rejectAndRelease('INTENT_MISMATCH', 'The typed data differs from the intent')
       }
 
       // Single use: only the call that won the reservation gets here, and the signer has this one call site.
-      // No await between the comparison above and this call, so the typed data cannot change in between.
+      // It signs the object rebuilt from the intent, never the caller's: what is signed is what was approved,
+      // even if the caller's object has getters, toJSON or inherited fields that the comparison cannot see.
       try {
-        const signature = await account.signTypedData(typedData)
+        const signature = await account.signTypedData(expected)
+        if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(signature)) {
+          throw new Error('The signer did not return a hex signature')
+        }
         return { status: 'signed', signature, entry: reservation.entry }
       } catch (error) {
-        // Seen in A1: a denying policy throws PolicyViolationError and nothing was signed. Anything else is unknown: keep it pending.
+        // Seen in A1 (docs/compat.md): a denying policy throws PolicyViolationError and nothing was signed. This relies on that
+        // name: a denial wrapped under another name lands in the branch below and stays pending until reconciled (the safe side).
         if (/** @type {Error} */ (error)?.name === 'PolicyViolationError') {
           return rejectAndRelease('POLICY_DENIED', 'A policy denied the signature', error)
         }
