@@ -6,6 +6,11 @@
   "main": "index.js",
   "type": "module",
   "types": "./types/index.d.ts",
+  "files": [
+    "index.js",
+    "src",
+    "types"
+  ],
   "scripts": {
     "build:types": "tsc",
     "lint": "standard",
