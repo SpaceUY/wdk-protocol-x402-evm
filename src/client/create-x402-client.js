@@ -30,7 +30,7 @@ import { createX402Codec } from './x402-codec.js'
  * @property {(event: PaymentEvent) => void | Promise<void>} [onPaymentEvent] The client waits for it, so the audit trail is ordered before the next step: keep it fast. Its errors are swallowed.
  * @property {() => X402Codec} [createCodec] Defaults to createX402Codec.
  * @property {typeof fetch} [fetch]
- * @property {Authorizer} [authorizer] Defaults to createAuthorizer(config). Injected by tests until A3 is real.
+ * @property {Authorizer} [authorizer] Defaults to createAuthorizer(config). Tests inject a fake one to isolate the client.
  * @property {() => number} [now] Clock in milliseconds. Defaults to Date.now. For tests.
  */
 

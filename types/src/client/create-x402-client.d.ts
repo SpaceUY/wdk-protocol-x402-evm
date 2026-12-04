@@ -33,7 +33,7 @@ export type X402ClientConfig = {
     createCodec?: () => X402Codec;
     fetch?: typeof fetch;
     /**
-     * Defaults to createAuthorizer(config). Injected by tests until A3 is real.
+     * Defaults to createAuthorizer(config). Tests inject a fake one to isolate the client.
      */
     authorizer?: Authorizer;
     /**
