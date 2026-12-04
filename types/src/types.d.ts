@@ -219,7 +219,10 @@ export type PaymentResult = {
 } | {
     status: "settled";
     paymentId: string;
-    payment: PaymentIntent;
+    payment: Omit<PaymentIntent, "origin" | "path"> & {
+        origin?: string;
+        path?: string;
+    };
     txHash?: string;
     response?: Response;
 } | {

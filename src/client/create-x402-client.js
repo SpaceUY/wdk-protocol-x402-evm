@@ -4,6 +4,8 @@ import { createAuthorizer } from '../authorization/create-authorizer.js'
 import { PaymentError } from '../errors.js'
 import { emitPaymentEvent } from '../events/emit-payment-event.js'
 import { selectFundedOption } from '../networks/select-funded-option.js'
+import { reconcilePayment } from '../reconcile/reconcile-payment.js'
+import { resultOf } from './payment-result.js'
 import { createX402Codec } from './x402-codec.js'
 
 /** @typedef {import('../types.js').NetworkConfig} NetworkConfig */
@@ -67,46 +69,6 @@ async function fingerprintOf (target) {
 }
 
 /**
- * The stored state of an attempt as a result. The origin and path come from the URL: the fingerprint already matched it.
- * @param {SpendEntry} entry
- * @param {URL} target
- * @returns {PaymentResult}
- */
-function resultOf (entry, target) {
-  const { paymentId, evidence } = entry
-  if (entry.status === 'settled') {
-    /** @type {PaymentIntent} */
-    const payment = {
-      paymentId,
-      method: 'GET',
-      origin: target.origin,
-      path: target.pathname,
-      x402Version: 2,
-      scheme: 'exact',
-      network: entry.network,
-      asset: entry.contract,
-      assetId: entry.assetId,
-      payer: entry.payer,
-      payTo: entry.payTo,
-      amount: entry.amount,
-      validAfter: entry.validAfter,
-      validBefore: entry.validBefore,
-      nonce: entry.nonce
-    }
-    return { status: 'settled', paymentId, payment, txHash: evidence?.txHash }
-  }
-  if (entry.status === 'rejected') {
-    const code = /** @type {import('../errors.js').PaymentErrorCodeName} */ (evidence?.code ?? 'POLICY_DENIED')
-    return { status: 'rejected', paymentId, error: new PaymentError(code, evidence?.detail ?? 'The payment was rejected') }
-  }
-  if (entry.status === 'released') {
-    const closedWith = /** @type {import('../types.js').Evidence} */ (evidence)
-    return { status: 'released', paymentId, evidence: closedWith }
-  }
-  return { status: 'pending', paymentId, reason: 'The payment is still pending; reconcile it before paying again' }
-}
-
-/**
  * @param {X402ClientConfig} config
  * @returns {X402Client}
  */
@@ -116,6 +78,8 @@ export function createX402Client (config) {
   const doFetch = config.fetch ?? ((input, init) => globalThis.fetch(input, init))
   const authorizer = config.authorizer ?? createAuthorizer({ networks, assets, rules, budget })
   const emit = (/** @type {PaymentEvent} */ event) => emitPaymentEvent(onPaymentEvent, event)
+  /** @type {Map<string, Promise<PaymentResult>>} */
+  const reconciling = new Map()
 
   /** @param {string} paymentId @param {PaymentError} error @returns {Promise<PaymentResult>} */
   async function rejected (paymentId, error) {
@@ -239,9 +203,14 @@ export function createX402Client (config) {
     },
 
     payments: {
-      reconcile: async () => {
-        // TODO(B5): payments.reconcile(paymentId), see reconcile/reconcile-payment.js.
-        throw new Error('Not implemented')
+      // Two calls at the same time share one run, so the settled or released event is emitted once.
+      reconcile: (paymentId) => {
+        const running = reconciling.get(paymentId)
+        if (running) return running
+        const run = reconcilePayment({ key: { budgetId: budget.id, paymentId }, store, chain: config.chain, emit })
+          .finally(() => reconciling.delete(paymentId))
+        reconciling.set(paymentId, run)
+        return run
       }
     }
   }

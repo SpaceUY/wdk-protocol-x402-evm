@@ -150,7 +150,7 @@
 /**
  * Result of client.fetch and client.payments.reconcile.
  * @typedef {{ status: 'free', response: Response }
- *   | { status: 'settled', paymentId: string, payment: PaymentIntent, txHash?: string, response?: Response }
+ *   | { status: 'settled', paymentId: string, payment: Omit<PaymentIntent, 'origin' | 'path'> & { origin?: string, path?: string }, txHash?: string, response?: Response }
  *   | { status: 'pending', paymentId: string, reason: string }
  *   | { status: 'rejected', paymentId: string, error: import('./errors.js').PaymentError }
  *   | { status: 'released', paymentId: string, evidence: Evidence }} PaymentResult

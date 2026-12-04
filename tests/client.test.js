@@ -5,6 +5,7 @@ import { ASSET_CATALOG } from '../src/networks/asset-catalog.js'
 import { PaymentError } from '../src/errors.js'
 import { createFakeAccount } from './fakes/fake-account.js'
 import { createFakeAuthorizer } from './fakes/fake-authorizer.js'
+import { createFakeChain } from './fakes/fake-chain.js'
 import { createFakeSpendStore } from './fakes/fake-spend-store.js'
 
 const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
@@ -51,7 +52,7 @@ function createSeller ({ offer = paymentRequired(), paid = () => paidResponse(),
   return { fetch, calls, paidCalls: () => calls.filter((call) => call.headers['PAYMENT-SIGNATURE']) }
 }
 
-function setup ({ seller = createSeller(), rules, balance = 1_000_000n, authorizerOptions, wrapAuthorizer = (authorizer) => authorizer, onPaymentEvent, createCodec } = {}) {
+function setup ({ seller = createSeller(), chain = {}, rules, balance = 1_000_000n, authorizerOptions, wrapAuthorizer = (authorizer) => authorizer, onPaymentEvent, createCodec } = {}) {
   const store = createFakeSpendStore()
   const account = createFakeAccount({ address: PAYER, balances: { [USDC.toLowerCase()]: balance } })
   const authorizer = wrapAuthorizer(createFakeAuthorizer({ store, account, ...authorizerOptions }))
@@ -62,7 +63,7 @@ function setup ({ seller = createSeller(), rules, balance = 1_000_000n, authoriz
     assets: ASSET_CATALOG,
     rules: { allowedOrigins: [SELLER], allowedRecipients: [PAY_TO], maxPerPayment: { USDC: 50_000n }, maxValiditySeconds: 300, ...rules },
     budget: { id: 'budget-1', dailyLimits: { USDC: 1_000_000n }, store },
-    chain: {},
+    chain,
     fetch: seller.fetch,
     authorizer,
     now: () => NOW_MS,
@@ -608,9 +609,24 @@ describe('events', () => {
 })
 
 describe('payments.reconcile', () => {
-  test('is still a placeholder for B5', async () => {
+  test('resolves a pending attempt with the chain evidence and confirms the spend', async () => {
+    const chain = createFakeChain({ used: true, transfer: { matches: true, txHash: TX_HASH } })
+    const { client, store, events } = setup({
+      seller: createSeller({ paid: () => new Response('no receipt', { status: 200 }) }),
+      chain
+    })
+    expect((await client.fetch(URL_REPORT, { paymentId: 'pay-1' })).status).toBe('pending')
+
+    const result = await client.payments.reconcile('pay-1')
+
+    expect(result).toMatchObject({ status: 'settled', paymentId: 'pay-1', txHash: TX_HASH })
+    expect(entryOf(store).status).toBe('settled')
+    expect(events.map((event) => event.type)).toEqual(['signed', 'pending', 'settled'])
+  })
+
+  test('throws for a paymentId the store does not know', async () => {
     const { client } = setup()
 
-    await expect(client.payments.reconcile('pay-1')).rejects.toThrow('Not implemented')
+    await expect(client.payments.reconcile('nope')).rejects.toThrow('Unknown payment')
   })
 })

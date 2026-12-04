@@ -1,10 +1,41 @@
 // Owner: Dev 2 (B5). Consumed by: client (Dev 2).
 
+import { resultOf } from '../client/payment-result.js'
+
 /** @typedef {import('../types.js').SpendKey} SpendKey */
 /** @typedef {import('../types.js').SpendStore} SpendStore */
+/** @typedef {import('../types.js').SpendEntry} SpendEntry */
 /** @typedef {import('../types.js').ChainView} ChainView */
 /** @typedef {import('../types.js').PaymentEvent} PaymentEvent */
 /** @typedef {import('../types.js').PaymentResult} PaymentResult */
+
+/**
+ * What the chain says about a pending entry. Only the error name of a failed read is kept: its message can carry the RPC URL.
+ * @param {SpendEntry} entry
+ * @param {ChainView} chain
+ * @returns {Promise<{ outcome: 'settled', txHash?: string } | { outcome: 'expired' } | { outcome: 'pending', reason: string }>}
+ */
+async function readChain (entry, chain) {
+  const { network, contract, payer, payTo, amount, nonce, validBefore } = entry
+  const authorization = { network, contract, payer, nonce }
+  try {
+    let used = await chain.isAuthorizationUsed(authorization)
+    if (!used) {
+      const confirmedAt = await chain.getConfirmedTimestamp(network)
+      if (!(confirmedAt > validBefore)) return { outcome: 'pending', reason: 'The authorization has not expired at the confirmed block yet' }
+      // The nonce is read again after the clock: a transfer in between would otherwise be released as unused.
+      used = await chain.isAuthorizationUsed(authorization)
+      if (!used) return { outcome: 'expired' }
+    }
+
+    const knownTx = entry.evidence?.txHash
+    const transfer = await chain.findTransfer({ network, contract, payer, payTo, amount, nonce, txHash: knownTx })
+    if (!transfer.matches) return { outcome: 'pending', reason: 'The authorization is used but no matching transfer was found' }
+    return { outcome: 'settled', txHash: transfer.txHash ?? knownTx }
+  } catch (error) {
+    return { outcome: 'pending', reason: `The chain could not be read (${error?.name ?? 'Error'})` }
+  }
+}
 
 /**
  * Settles or releases a stored attempt using chain evidence. Without enough evidence it stays pending.
@@ -12,7 +43,23 @@
  * @param {{ key: SpendKey, store: SpendStore, chain: ChainView, emit: (event: PaymentEvent) => Promise<void> }} args
  * @returns {Promise<PaymentResult>}
  */
-export async function reconcilePayment (args) {
-  // TODO(B5): by txHash, else by network + contract + payer + nonce. confirm | release | keep pending.
-  throw new Error('Not implemented')
+export async function reconcilePayment ({ key, store, chain, emit }) {
+  const entry = await store.get(key)
+  if (!entry) throw new Error('Unknown payment')
+  if (entry.status !== 'pending') return resultOf(entry)
+
+  const { paymentId, network, assetId, amount } = entry
+  const seen = await readChain(entry, chain)
+
+  if (seen.outcome === 'settled') {
+    const closed = await store.confirm(key, { kind: 'settlement', txHash: seen.txHash })
+    await emit({ type: 'settled', paymentId, network, assetId, amount, txHash: seen.txHash })
+    return resultOf(closed)
+  }
+  if (seen.outcome === 'expired') {
+    const closed = await store.release(key, { kind: 'expired_unsettled' })
+    await emit({ type: 'released', paymentId, network, assetId, amount })
+    return resultOf(closed)
+  }
+  return { status: 'pending', paymentId, reason: seen.reason }
 }
