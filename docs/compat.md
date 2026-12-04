@@ -1,10 +1,14 @@
-# Compatibilidad de WDK para x402 (tarea A1)
+# Compatibilidad y versiones
+
+Este archivo lo comparten A1 (Dev 1, versiones de WDK) y B1 (Dev 2, SDK de x402). Cada tarea escribe su sección.
+
+## WDK: Core, wallet-EVM y policies (A1)
 
 Fecha: 2026-12-04. Autor: Dev 1.
 Pregunta: con las versiones **publicadas en npm y sin modificar**, ¿una cuenta WDK firma una autorización EIP-3009 y una policy puede bloquear esa firma?
 Respuesta: **sí**. Marcas: **[ejecutado]** = se corrió código y se vio el resultado. **[sin verificar]** = no se probó en A1.
 
-## Versiones fijadas
+### Versiones fijadas
 
 Instaladas con `npm install --save-exact --ignore-scripts` en `compat/`. El `package-lock.json` fija el árbol completo.
 
@@ -19,7 +23,7 @@ Instaladas con `npm install --save-exact --ignore-scripts` en `compat/`. El `pac
 
 Son las mismas versiones que usaron los spikes SP1 a SP12, y las últimas publicadas con el tag `latest` al 2026-12-04.
 
-## Resultados [ejecutado]
+### Resultados [ejecutado]
 
 Script: `compat/sign-and-deny.mjs`. Cómo correrlo:
 
@@ -38,7 +42,7 @@ node sign-and-deny.mjs   # imprime un reporte y "A1 OK"
 
 La cuenta es de una frase semilla aleatoria, el RPC apunta a `127.0.0.1:1` (no responde) y no hay fondos. Firmar no necesita red.
 
-## Qué tiene que saber B1 (Dev 2)
+### Qué tiene que saber el resto del equipo (B2, B4, B5)
 
 - **`signTypedData` existe** en `wdk-wallet-evm@1.0.0-beta.29`. Se llama con `{ domain, types, message }` y devuelve la firma como texto hexadecimal.
 - **La policy ve el mensaje completo.** Una condición recibe `args[0]` con `domain`, `types`, `primaryType` y `message`. Los montos llegan como `bigint`.
@@ -46,7 +50,7 @@ La cuenta es de una frase semilla aleatoria, el RPC apunta a `127.0.0.1:1` (no r
 - **Lo que no coincide con ninguna regla se deniega por defecto** (según el README de `wdk-policies`). Una regla `ALLOW` demasiado estrecha bloquea también lo que no previó.
 - El contador de firmas de la prueba envuelve `signTypedData` **debajo** de la capa de policies, así que solo cuenta firmas que la policy dejó pasar.
 
-## La versión que no sirve
+### La versión que no sirve
 
 `@tetherto/wdk-wallet-evm@2.0.0-rc.1` (tag `rc`) **no se puede usar** [ejecutado en SP1; confirmado hoy]:
 
@@ -55,14 +59,61 @@ La cuenta es de una frase semilla aleatoria, el RPC apunta a `127.0.0.1:1` (no r
 
 La beta alternativa es **`1.0.0-beta.29`**, la fijada arriba. Fijar siempre la versión exacta y no usar el tag `rc`.
 
-## Avisos y límites
+### Avisos y límites
 
-- **Node:** npm avisó (`EBADENGINE`) que `bare-module-lexer` pide Node `^22.21`. Usamos `22.13` y todo funcionó. Conviene probar en `22.21` o superior antes de J1.
+- **Node:** npm avisó (`EBADENGINE`) que `bare-module-lexer` pide Node `^22.21`. A1 usó `22.13` y todo funcionó. B1 usó Node `24.22.1` (ver abajo). Conviene probar en `22.21` o superior antes de J1.
 - **Vulnerabilidades:** `npm audit` marca 3 de severidad alta en una cadena: `ws` (denegación de servicio por memoria) ← `ethers` ← `wdk-wallet-evm`. La corrección es un cambio mayor de versión de Tether. **No se tocó.** Queda para comentar con Tether.
 - **No probado en A1** [sin verificar]:
   - el método `authorizePayment` y el registro de un tipo x402 en Core (Etapa 2, requiere los forks);
   - una policy que rechace por URL u origen (policies de Core sin cambios no ven la URL);
   - una condición que **rechace** un mensaje que no coincide (se probó "permitir todo lo esperado" y "denegar todo", no el término medio);
   - `getTokenBalance` con saldo real (no hay red en esta prueba);
-  - el SDK `@x402/*` (los spikes usaron `2.33.0`; B1 fija la versión en su spike);
+  - el SDK `@x402/*`: lo cubre la sección de B1, más abajo;
   - Bare (SP11 lo cubrió en el entorno de spikes, no con este árbol de A1).
+
+## SDK de x402 (B1)
+
+### Versiones fijadas
+
+| Paquete | Versión | Uso |
+|---|---|---|
+| `@x402/core` | `2.33.0` | Dependencia de runtime. Formato de los headers, validación del 402 y tipos. |
+| `@x402/evm` | `2.33.0` | Solo desarrollo. Los tests comprueban que `TransferWithAuthorization` coincide con `authorizationTypes` del SDK. |
+| `viem` | `2.58.10` | Solo desarrollo. Los tests firman con una cuenta real y recuperan el firmante. |
+
+Probado con Node `24.22.1` y npm `11.19.1`. Todas las versiones están sin `^` ni `~`.
+
+### Resultado: el SDK sirve para x402 v2, `exact`, EIP-3009, pero no para armar la autorización
+
+El `ExactEvmScheme` del SDK crea la autorización solo y no deja fijar sus valores:
+
+- Genera un `nonce` aleatorio.
+- Calcula `validBefore` con `Date.now() + maxTimeoutSeconds` y deja `validAfter` en `0`.
+
+Nuestro diseño necesita lo contrario: `nonce` y vigencia se calculan **antes** de firmar, se guardan en la reserva y el autorizador (A3) compara el mensaje firmado con el intent. Con el esquema del SDK, ese mensaje nunca coincidiría.
+
+**Decisión:** el codec usa el SDK para el formato de red y arma la autorización él mismo a partir del intent.
+
+| Parte | Quién la hace |
+|---|---|
+| Leer el 402 (header `PAYMENT-REQUIRED`, base64) y validarlo | SDK (`@x402/core`) |
+| Codificar el header `PAYMENT-SIGNATURE` | SDK (`@x402/core`) |
+| Leer el recibo (header `PAYMENT-RESPONSE`) | SDK (`@x402/core`) |
+| Armar el mensaje EIP-3009 con nonce y vigencia del intent | Codec (`src/client/x402-codec.js`) |
+| Firmar | Nadie en el codec: llama al callback `sign` |
+
+Solo `src/client/x402-codec.js` importa `@x402/*`. Cambiar de SDK toca solo ese archivo.
+
+### Comportamiento definido
+
+- `readOffer` falla (lanza `Error`) si la respuesta no es 402, si falta el header, si el contenido es inválido, si la versión no es 2 o si un monto no es un entero. Falla cerrado.
+- `buildPayment` lanza `PaymentError` con `INTENT_MISMATCH` si el intent difiere de la opción en versión, esquema, red, activo, destinatario o monto. En ese caso `sign` nunca se llama. Con `UNSUPPORTED_ASSET` si la oferta no trae el dominio EIP-712 (`extra.name` y `extra.version`), y con `UNSUPPORTED_SCHEME` si la red no es EVM.
+- Las direcciones se comparan sin distinguir mayúsculas.
+- El mensaje que recibe `sign` lleva `value`, `validAfter` y `validBefore` como `bigint`. El JSON del header los lleva como texto.
+- `readReceipt` devuelve `null` si el recibo falta, no se puede leer o no dice quién pagó. El cliente (B4) lo trata como incierto: queda `pending`.
+
+### Sin verificar todavía
+
+- **402 real de un vendedor.** Los tests usan un 402 armado con el codificador del propio SDK. Falta probarlo contra la API vendedora real (B3) y el facilitador público.
+- **Direcciones sin checksum.** El SDK las pasa por `getAddress` de viem; el codec las envía tal como vienen del intent. La firma no depende de las mayúsculas, pero hay que confirmar en Base Sepolia (J1) que el facilitador acepta el payload.
+- **Bare.** `@x402/core` depende de `zod`. No se probó en Bare.
