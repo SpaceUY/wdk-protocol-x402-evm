@@ -148,6 +148,15 @@ describe('createAuthorizer', () => {
   })
 
   describe('signing', () => {
+    it('books the payment on the UTC day of the signing, not of the clock-skew margin before it', async () => {
+      const midnight = Math.floor(Date.UTC(2026, 11, 5) / 1000)
+      const ctx = setup()
+
+      const result = await ctx.authorizer.authorizePayment(ctx.request({ validAfter: midnight - 5, validBefore: midnight + 295 }))
+
+      expect(result.entry.utcDay).toBe('2026-12-05')
+    })
+
     it('signs once and leaves the reservation pending', async () => {
       const ctx = setup()
       const request = ctx.request()

@@ -1,6 +1,7 @@
 // Owner: Dev 2 (B4, B5). This is the public entry point of the package.
 
 import { createAuthorizer } from '../authorization/create-authorizer.js'
+import { CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 import { emitPaymentEvent } from '../events/emit-payment-event.js'
 import { selectFundedOption } from '../networks/select-funded-option.js'
@@ -30,6 +31,7 @@ import { createX402Codec } from './x402-codec.js'
  * @property {(event: PaymentEvent) => void | Promise<void>} [onPaymentEvent] The client waits for it, so the audit trail is ordered before the next step: keep it fast. Its errors are swallowed.
  * @property {() => X402Codec} [createCodec] Defaults to createX402Codec.
  * @property {typeof fetch} [fetch]
+ * @property {number} [requestTimeoutMs] Limit for each request to the seller, body included. Defaults to 60 seconds.
  * @property {Authorizer} [authorizer] Defaults to createAuthorizer(config). Injected by tests until A3 is real.
  * @property {() => number} [now] Clock in milliseconds. Defaults to Date.now. For tests.
  */
@@ -40,10 +42,11 @@ import { createX402Codec } from './x402-codec.js'
  * @property {{ reconcile: (paymentId: string) => Promise<PaymentResult> }} payments
  */
 
-// shortcut: the validity starts 10s in the past to absorb clock skew with the chain; make it a config option if a deployment needs another value.
-const CLOCK_SKEW_SECONDS = 10
+const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
 
-const sameAddress = (a, b) => a.toLowerCase() === b.toLowerCase()
+// An unread body keeps its connection busy until the garbage collector runs.
+const discard = (/** @type {Response} */ response) => { response.body?.cancel().catch(() => {}) }
+
 const toHex = (bytes) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 const isRedirect = (response) => response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)
 
@@ -53,6 +56,18 @@ class ExistingPayment extends Error {
   constructor (entry) {
     super('The paymentId already has an attempt')
     this.entry = entry
+  }
+}
+
+/**
+ * The rules compare origins as text, so an entry that is not already in the form of `URL.origin` would deny every payment.
+ * @param {string[]} origins
+ */
+function assertOrigins (origins) {
+  for (const origin of origins) {
+    if (!URL.canParse(origin) || new URL(origin).origin !== origin) {
+      throw new Error(`allowedOrigins has "${origin}", which is not an origin: write it as scheme://host[:port] in lowercase, with no path or trailing slash`)
+    }
   }
 }
 
@@ -73,11 +88,15 @@ async function fingerprintOf (target) {
  * @returns {X402Client}
  */
 export function createX402Client (config) {
-  const { networks, assets, rules, budget, onPaymentEvent, createCodec = createX402Codec, now = Date.now } = config
+  const { networks, assets, rules, budget, onPaymentEvent, createCodec = createX402Codec, now = Date.now, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = config
+  assertOrigins(rules.allowedOrigins)
   const { store } = budget
   const doFetch = config.fetch ?? ((input, init) => globalThis.fetch(input, init))
   const authorizer = config.authorizer ?? createAuthorizer({ networks, assets, rules, budget })
   const emit = (/** @type {PaymentEvent} */ event) => emitPaymentEvent(onPaymentEvent, event)
+  // A seller that never answers must not hang the caller with a reservation open.
+  const withTimeout = (/** @type {AbortSignal | undefined} */ signal) =>
+    signal ? AbortSignal.any([signal, AbortSignal.timeout(requestTimeoutMs)]) : AbortSignal.timeout(requestTimeoutMs)
   /** @type {Map<string, Promise<PaymentResult>>} */
   const reconciling = new Map()
 
@@ -125,7 +144,7 @@ export function createX402Client (config) {
       payTo: option.payTo,
       amount: option.amount,
       validAfter,
-      validBefore: validAfter + Math.min(option.maxTimeoutSeconds, rules.maxValiditySeconds),
+      validBefore: validAfter + option.maxTimeoutSeconds,
       nonce: '0x' + toHex(globalThis.crypto.getRandomValues(new Uint8Array(32)))
     }
 
@@ -147,13 +166,18 @@ export function createX402Client (config) {
   /** @param {{ codec: X402Codec, url: string, signal?: AbortSignal, key: import('../types.js').SpendKey, intent: PaymentIntent, headers: Record<string, string> }} args @returns {Promise<PaymentResult>} */
   async function submit ({ codec, url, signal, key, intent, headers }) {
     try {
-      const response = await doFetch(url, { method: 'GET', headers, redirect: 'manual', signal })
-      if (isRedirect(response)) return await pending(intent, 'The seller answered the authorized request with a redirect')
+      const response = await doFetch(url, { method: 'GET', headers, redirect: 'manual', signal: withTimeout(signal) })
+      // Only a settled payment hands the response to the caller.
+      const unconfirmed = (/** @type {string} */ reason) => {
+        discard(response)
+        return pending(intent, reason)
+      }
+      if (isRedirect(response)) return await unconfirmed('The seller answered the authorized request with a redirect')
 
       const receipt = await codec.readReceipt(response)
-      if (!receipt) return await pending(intent, 'The response has no readable receipt')
+      if (!receipt) return await unconfirmed('The response has no readable receipt')
       if (!receipt.success || receipt.network !== intent.network || !sameAddress(receipt.payer, intent.payer)) {
-        return await pending(intent, 'The receipt does not match this payment')
+        return await unconfirmed('The receipt does not match this payment')
       }
 
       await store.confirm(key, { kind: 'settlement', txHash: receipt.txHash })
@@ -180,11 +204,14 @@ export function createX402Client (config) {
 
       let first
       try {
-        first = await doFetch(url, { method: 'GET', redirect: 'manual', signal })
+        first = await doFetch(url, { method: 'GET', redirect: 'manual', signal: withTimeout(signal) })
       } catch (cause) {
         throw new Error('The request failed before any payment was made', { cause })
       }
-      if (isRedirect(first)) throw new Error('The seller answered with a redirect; redirects are not followed')
+      if (isRedirect(first)) {
+        discard(first)
+        throw new Error('The seller answered with a redirect; redirects are not followed')
+      }
       if (first.status !== 402) return { status: 'free', response: first }
 
       const codec = createCodec()
@@ -198,6 +225,8 @@ export function createX402Client (config) {
         const entry = await store.get(key)
         if (entry) return resultOf(entry, target)
         throw new Error('The payment failed before any attempt was created', { cause: error })
+      } finally {
+        discard(first)
       }
       return submit({ codec, url, signal, key, ...authorized })
     },

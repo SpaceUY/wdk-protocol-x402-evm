@@ -33,6 +33,10 @@ export type X402ClientConfig = {
     createCodec?: () => X402Codec;
     fetch?: typeof fetch;
     /**
+     * Limit for each request to the seller, body included. Defaults to 60 seconds.
+     */
+    requestTimeoutMs?: number;
+    /**
      * Defaults to createAuthorizer(config). Injected by tests until A3 is real.
      */
     authorizer?: Authorizer;

@@ -1,11 +1,13 @@
 /**
  * ChainView over JSON-RPC with the global fetch. Every read of one call uses the same confirmed block: latest minus `confirmations`.
- * @param {{ rpcUrls: Record<NetworkId, string>, confirmations?: number, fetch?: typeof fetch }} config
+ * The log search covers the last `lookbackBlocks` blocks: an older authorization is not found and stays pending.
+ * @param {{ rpcUrls: Record<NetworkId, string>, confirmations?: number, lookbackBlocks?: number, fetch?: typeof fetch }} config
  * @returns {ChainView}
  */
-export function createRpcChainView({ rpcUrls, confirmations, fetch: injected }: {
+export function createRpcChainView({ rpcUrls, confirmations, lookbackBlocks, fetch: injected }: {
     rpcUrls: Record<NetworkId, string>;
     confirmations?: number;
+    lookbackBlocks?: number;
     fetch?: typeof fetch;
 }): ChainView;
 /** @typedef {import('../types.js').ChainView} ChainView */

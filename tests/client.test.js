@@ -52,7 +52,7 @@ function createSeller ({ offer = paymentRequired(), paid = () => paidResponse(),
   return { fetch, calls, paidCalls: () => calls.filter((call) => call.headers['PAYMENT-SIGNATURE']) }
 }
 
-function setup ({ seller = createSeller(), chain = {}, rules, balance = 1_000_000n, authorizerOptions, wrapAuthorizer = (authorizer) => authorizer, onPaymentEvent, createCodec } = {}) {
+function setup ({ seller = createSeller(), chain = {}, rules, requestTimeoutMs, balance = 1_000_000n, authorizerOptions, wrapAuthorizer = (authorizer) => authorizer, onPaymentEvent, createCodec } = {}) {
   const store = createFakeSpendStore()
   const account = createFakeAccount({ address: PAYER, balances: { [USDC.toLowerCase()]: balance } })
   const authorizer = wrapAuthorizer(createFakeAuthorizer({ store, account, ...authorizerOptions }))
@@ -65,6 +65,7 @@ function setup ({ seller = createSeller(), chain = {}, rules, balance = 1_000_00
     budget: { id: 'budget-1', dailyLimits: { USDC: 1_000_000n }, store },
     chain,
     fetch: seller.fetch,
+    requestTimeoutMs,
     authorizer,
     now: () => NOW_MS,
     createCodec,
@@ -77,6 +78,12 @@ function setup ({ seller = createSeller(), chain = {}, rules, balance = 1_000_00
 }
 
 const entryOf = (store, paymentId = 'pay-1') => store.entries.get(`budget-1|${paymentId}`)
+
+describe('the config', () => {
+  test.each([[`${SELLER}/`], ['https://seller.example:443']])('refuses the allowed origin %p, which is not in the form of URL.origin', (origin) => {
+    expect(() => setup({ rules: { allowedOrigins: [origin] } })).toThrow('is not an origin')
+  })
+})
 
 describe('free resources', () => {
   test('returns free with the status of the seller when no payment is asked', async () => {
@@ -140,13 +147,14 @@ describe('paying', () => {
     expect(second.headers['PAYMENT-SIGNATURE']).toEqual(expect.any(String))
   })
 
-  test('forwards the abort signal to both requests', async () => {
+  test('aborts both requests when the caller aborts', async () => {
     const { client, seller } = setup()
     const controller = new AbortController()
 
     await client.fetch(URL_REPORT, { paymentId: 'pay-1', signal: controller.signal })
+    controller.abort()
 
-    expect(seller.calls.map((call) => call.signal)).toEqual([controller.signal, controller.signal])
+    expect(seller.calls.map((call) => call.signal.aborted)).toEqual([true, true])
   })
 })
 
@@ -395,6 +403,17 @@ describe('an uncertain answer after the reservation', () => {
     expect(store.calls.release).toBe(0)
   })
 
+  test('a seller that never answers the authorized request returns pending after the timeout', async () => {
+    const seller = createSeller({ paid: abortedLater })
+    const { client, store } = setup({ seller, requestTimeoutMs: 20 })
+
+    const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+
+    expect(result).toMatchObject({ status: 'pending', paymentId: 'pay-1', reason: expect.stringContaining('TimeoutError') })
+    expect(entryOf(store).status).toBe('pending')
+    expect(store.calls.release).toBe(0)
+  })
+
   test('the reason never carries the URL or its query', async () => {
     const seller = createSeller({ paid: () => { throw new TypeError(`fetch failed for ${SELLER}/report?token=s3cret`) } })
     const { client } = setup({ seller })
@@ -443,7 +462,55 @@ describe('an uncertain answer after the reservation', () => {
   })
 })
 
+describe('the bodies of responses the caller never gets', () => {
+  const withBody = (response) => {
+    const state = { cancelled: false }
+    const body = new ReadableStream({ cancel () { state.cancelled = true } })
+    return { state, response: new Response(body, { status: response.status, headers: response.headers }) }
+  }
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+  test('the body of the 402 is cancelled once the payment is attempted', async () => {
+    const offer = withBody(response402())
+    const seller = createSeller()
+    const first = seller.fetch
+    let calls = 0
+    seller.fetch = async (url, init) => (calls++ === 0 ? offer.response : first(url, init))
+    const { client } = setup({ seller })
+
+    await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+    await settle()
+
+    expect(offer.state.cancelled).toBe(true)
+  })
+
+  test('the body of an authorized answer that is left pending is cancelled, and a settled one is handed over unread', async () => {
+    const mismatch = withBody(paidResponse(receipt({ payer: '0x' + 'bb'.repeat(20) })))
+    const { client } = setup({ seller: createSeller({ paid: () => mismatch.response }) })
+
+    await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+    await settle()
+    expect(mismatch.state.cancelled).toBe(true)
+
+    const paid = withBody(paidResponse())
+    const { client: other } = setup({ seller: createSeller({ paid: () => paid.response }) })
+    const result = await other.fetch(URL_REPORT, { paymentId: 'pay-2' })
+    await settle()
+    expect(result.status).toBe('settled')
+    expect(paid.state.cancelled).toBe(false)
+  })
+})
+
 describe('an error before any attempt exists', () => {
+  test('a seller that never answers the first request is thrown after the timeout, before any attempt', async () => {
+    const hang = (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+    const { client, store, account } = setup({ seller: { fetch: hang, calls: [] }, requestTimeoutMs: 20 })
+
+    await expect(client.fetch(URL_REPORT, { paymentId: 'pay-1' })).rejects.toThrow('The request failed before any payment was made')
+    expect(store.entries.size).toBe(0)
+    expect(account.state.signatures).toBe(0)
+  })
+
   test('a network error on the first GET is thrown with its cause, not turned into pending', async () => {
     const cause = new TypeError('fetch failed')
     const seller = createSeller()
@@ -505,6 +572,19 @@ describe('a known denial', () => {
 
     expect(result).toMatchObject({ status: 'rejected', error: { code: 'AMOUNT_ABOVE_LIMIT' } })
     expect(account.state.signatures).toBe(0)
+  })
+
+  test('from an offer that asks for 5 seconds of validity is rejected with zero signatures', async () => {
+    const offer = paymentRequired()
+    offer.accepts[0].maxTimeoutSeconds = 5
+    const { client, account, seller, store } = setup({ seller: createSeller({ offer }) })
+
+    const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+
+    expect(result).toMatchObject({ status: 'rejected', error: { code: 'UNSUPPORTED_SCHEME' } })
+    expect(account.state.signatures).toBe(0)
+    expect(seller.calls).toHaveLength(1)
+    expect(store.entries.size).toBe(0)
   })
 
   test('from the codec (an offer with no token domain) is rejected before asking for a signature', async () => {

@@ -1,5 +1,6 @@
 // Owner: Dev 1 (A3). Consumed by: client (Dev 2).
 
+import { CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').PaymentIntent} PaymentIntent */
@@ -42,9 +43,8 @@ const TRANSFER_WITH_AUTHORIZATION = [
   { name: 'nonce', type: 'bytes32' }
 ]
 
-const MAX_DATE_SECONDS = 8_640_000_000_000 // the latest instant a JS Date can hold; keeps `utcDay` computable
+const MAX_DATE_SECONDS = 8_640_000_000_000 // the latest instant a JS Date can hold; keeps `utcDay` computable (it adds the clock skew)
 
-const sameAddress = (/** @type {string} */ a, /** @type {string} */ b) => a.toLowerCase() === b.toLowerCase()
 const isText = (/** @type {unknown} */ value) => typeof value === 'string' && value.length > 0
 const isHex = (/** @type {unknown} */ value, /** @type {number} */ bytes) => typeof value === 'string' && new RegExp(`^0x[0-9a-fA-F]{${bytes * 2}}$`).test(value)
 
@@ -70,7 +70,7 @@ function assertShape ({ intent, fingerprint, typedData, observedBalance }) {
     ['payer', isText(intent?.payer)],
     ['payTo', isText(intent?.payTo)],
     ['amount', typeof intent?.amount === 'bigint' && intent.amount > 0n],
-    ['validAfter', Number.isSafeInteger(intent?.validAfter) && intent.validAfter >= 0 && intent.validAfter <= MAX_DATE_SECONDS],
+    ['validAfter', Number.isSafeInteger(intent?.validAfter) && intent.validAfter >= 0 && intent.validAfter <= MAX_DATE_SECONDS - CLOCK_SKEW_SECONDS],
     ['validBefore', Number.isSafeInteger(intent?.validBefore) && intent.validBefore > intent.validAfter],
     ['nonce', isHex(intent?.nonce, 32)]
   ].filter(([, valid]) => !valid).map(([field]) => field)
@@ -192,7 +192,8 @@ export function createAuthorizer (config) {
       const reservation = await infra('reserving', () => store.reservePending({
         ...key,
         fingerprint,
-        utcDay: new Date(intent.validAfter * 1000).toISOString().slice(0, 10),
+        // validAfter starts CLOCK_SKEW_SECONDS in the past: the day is the one of the moment of signing, not of that margin.
+        utcDay: new Date((intent.validAfter + CLOCK_SKEW_SECONDS) * 1000).toISOString().slice(0, 10),
         network: intent.network,
         assetId: intent.assetId,
         contract: intent.asset,

@@ -1,6 +1,6 @@
 # wdk-protocol-x402-evm
 
-> Status: first draft. This repo only defines the structure and the idea. Nothing is implemented yet.
+> Status: Stage 1 in progress. The client, the authorizer, the in-memory store, network selection, the event hook and reconciliation are implemented. The SQLite store and the demo live in `wdk-x402-demo`.
 
 ## What is this?
 
@@ -41,10 +41,6 @@ If something breaks halfway, the module checks what really happened before tryin
 | `docs/task-split.md` | Who builds what, in what order, and how we know it is done. |
 
 The demo lives in a separate repo, `wdk-x402-demo`. It has a small fake API that charges for `GET /report`, a SQLite store, and two scripts, `manual.ts` and `with-module.ts`. They do the same thing, one by hand and one with this module, so we can compare them.
-
-## Where the code is
-
-Every function is a placeholder that throws `Not implemented`, with a `TODO` that names the task that fills it in.
 
 ## First goal
 
