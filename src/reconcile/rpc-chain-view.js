@@ -1,5 +1,7 @@
 // Owner: Dev 2 (B5). Consumed by: reconcile (Dev 2) and the app, which passes it to createX402Client as `chain`.
 
+import { sameAddress } from '../common.js'
+
 /** @typedef {import('../types.js').ChainView} ChainView */
 /** @typedef {import('../types.js').NetworkId} NetworkId */
 
@@ -9,8 +11,9 @@ export const AUTHORIZATION_USED_TOPIC = '0x98de503528ee59b575ef0c0a2576a82497bfc
 export const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef' // Transfer(address,address,uint256)
 
 const REQUEST_TIMEOUT_MS = 10_000
+// shortcut: searches only the last 50_000 blocks (about a day on Base), because public RPCs often refuse a range from block 0; raise `lookbackBlocks` if older payments must be reconciled.
+const DEFAULT_LOOKBACK_BLOCKS = 50_000
 
-const sameAddress = (a, b) => a.toLowerCase() === b.toLowerCase()
 /** @param {string} address 20-byte address as a 32-byte topic or call word. */
 const word = (address) => address.toLowerCase().replace(/^0x/, '').padStart(64, '0')
 /** @param {number | bigint} value */
@@ -20,10 +23,11 @@ const addressOfTopic = (topic) => '0x' + topic.slice(-40)
 
 /**
  * ChainView over JSON-RPC with the global fetch. Every read of one call uses the same confirmed block: latest minus `confirmations`.
- * @param {{ rpcUrls: Record<NetworkId, string>, confirmations?: number, fetch?: typeof fetch }} config
+ * The log search covers the last `lookbackBlocks` blocks: an older authorization is not found and stays pending.
+ * @param {{ rpcUrls: Record<NetworkId, string>, confirmations?: number, lookbackBlocks?: number, fetch?: typeof fetch }} config
  * @returns {ChainView}
  */
-export function createRpcChainView ({ rpcUrls, confirmations = 2, fetch: injected }) {
+export function createRpcChainView ({ rpcUrls, confirmations = 2, lookbackBlocks = DEFAULT_LOOKBACK_BLOCKS, fetch: injected }) {
   const doFetch = injected ?? ((input, init) => globalThis.fetch(input, init))
   let nextId = 1
 
@@ -62,11 +66,11 @@ export function createRpcChainView ({ rpcUrls, confirmations = 2, fetch: injecte
       const block = await confirmedBlock(network)
       let hash = txHash
       if (!hash) {
-        // shortcut: scans from block 0, which some public RPCs refuse for wide ranges; pass the txHash or add a lookback if that happens.
+        const fromBlock = block > BigInt(lookbackBlocks) ? block - BigInt(lookbackBlocks) : 0n
         const logs = await rpc(network, 'eth_getLogs', [{
           address: contract,
           topics: [AUTHORIZATION_USED_TOPIC, '0x' + word(payer), nonce],
-          fromBlock: '0x0',
+          fromBlock: toHex(fromBlock),
           toBlock: toHex(block)
         }])
         hash = logs[0]?.transactionHash

@@ -143,6 +143,14 @@ describe('findTransfer by nonce', () => {
     expect(node.requests[2].params).toEqual([TX_HASH])
   })
 
+  test('searches the logs only in the last 50000 blocks, not from genesis', async () => {
+    const node = createNode({ latest: 100_000 })
+
+    await viewOver(node).findTransfer(transferQuery())
+
+    expect(node.requests[1].params[0]).toMatchObject({ fromBlock: hex(100_000 - 2 - 50_000), toBlock: hex(100_000 - 2) })
+  })
+
   test('every read of one call uses the same confirmed block', async () => {
     const node = createNode()
     const fetchAdvancing = async (url, init) => {

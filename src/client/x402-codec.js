@@ -4,6 +4,7 @@
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader, encodePaymentSignatureHeader } from '@x402/core/http'
 import { validatePaymentRequired } from '@x402/core/schemas'
 
+import { sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').NetworkId} NetworkId */
@@ -56,8 +57,6 @@ const AUTHORIZATION_TYPES = {
     { name: 'nonce', type: 'bytes32' }
   ]
 }
-
-const sameAddress = (a, b) => a.toLowerCase() === b.toLowerCase()
 
 /** @typedef {import('@x402/core/types').PaymentRequirements} SdkRequirements */
 

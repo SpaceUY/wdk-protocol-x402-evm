@@ -164,7 +164,9 @@ describe('selectFundedOption', () => {
       ['RECIPIENT_NOT_ALLOWED', 'the recipient is not allowed', { options: [option({ payTo: OTHER_PAY_TO })] }],
       ['AMOUNT_ABOVE_LIMIT', 'the amount is above the limit per payment', { options: [option({ amount: 50_001n })] }],
       ['AMOUNT_ABOVE_LIMIT', 'the logical asset has no limit configured', { rules: rules({ maxPerPayment: {} }) }],
-      ['AUTHORIZATION_TOO_LONG', 'the offer asks for a longer validity than allowed', { options: [option({ maxTimeoutSeconds: 301 })] }]
+      ['AUTHORIZATION_TOO_LONG', 'the offer asks for a longer validity than allowed', { options: [option({ maxTimeoutSeconds: 301 })] }],
+      ['UNSUPPORTED_SCHEME', 'the offer asks for no more than the clock skew, so it would be signed expired', { options: [option({ maxTimeoutSeconds: 10 })] }],
+      ['UNSUPPORTED_SCHEME', 'the offer asks for a validity that is not a whole number of seconds', { options: [option({ maxTimeoutSeconds: 60.5 })] }]
     ]
 
     test.each(cases)('%s when %s, with zero signatures', async (code, _reason, args, { balance = 100_000n } = {}) => {
@@ -176,6 +178,14 @@ describe('selectFundedOption', () => {
       expect(result.error).toBeInstanceOf(PaymentError)
       expect(result.error.code).toBe(code)
       expect(totalSignatures(accounts)).toBe(0)
+    })
+
+    test('accepts an offer just above the clock skew', async () => {
+      const { networks } = wallet({ [BASE_SEPOLIA]: { [USDC.toLowerCase()]: 100_000n } })
+
+      const result = await select({ networks, options: [option({ maxTimeoutSeconds: 11 })] })
+
+      expect(result.status).toBe('selected')
     })
 
     test('says which network lacked balance, how much was free and how much the payment needed', async () => {

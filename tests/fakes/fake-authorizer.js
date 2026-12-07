@@ -1,6 +1,7 @@
 // Fake Authorizer: reserves in the given store and signs with the given account. No rules are checked.
 // `rejectWith` returns a known denial (zero signatures); `failWith` throws like an infra failure.
 
+import { CLOCK_SKEW_SECONDS } from '../../src/common.js'
 import { PaymentError } from '../../src/errors.js'
 
 /**
@@ -21,7 +22,7 @@ export function createFakeAuthorizer ({ store, account, budgetId = 'budget-1', r
         budgetId,
         paymentId: intent.paymentId,
         fingerprint,
-        utcDay: new Date(intent.validAfter * 1000).toISOString().slice(0, 10),
+        utcDay: new Date((intent.validAfter + CLOCK_SKEW_SECONDS) * 1000).toISOString().slice(0, 10),
         network: intent.network,
         assetId: intent.assetId,
         contract: intent.asset,

@@ -1,6 +1,7 @@
 // Owner: Dev 2 (B2). Consumed by: client (Dev 2).
 // The authorizer (Dev 1) is the source of truth for the rules; this only picks, so it never replaces those checks.
 
+import { CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').NetworkConfig} NetworkConfig */
@@ -13,8 +14,6 @@ import { PaymentError } from '../errors.js'
  * @typedef {{ status: 'selected', option: X402Option, asset: AssetInfo, payer: string, observedBalance: bigint }
  *   | { status: 'rejected', error: PaymentError }} SelectionResult
  */
-
-const sameAddress = (a, b) => a.toLowerCase() === b.toLowerCase()
 
 /**
  * The catalog asset of a usable offer, or the error that says why the offer is discarded.
@@ -35,6 +34,10 @@ function assetOrDiscard (option, { networks, assets, rules }) {
   const limit = rules.maxPerPayment[asset.logicalAsset]
   if (limit === undefined || option.amount > limit) {
     return new PaymentError('AMOUNT_ABOVE_LIMIT', `Amount ${option.amount} is above the limit per payment for ${asset.logicalAsset}`)
+  }
+  // An offer of CLOCK_SKEW_SECONDS or less would be signed already expired; a fraction is not a valid timestamp.
+  if (!Number.isInteger(option.maxTimeoutSeconds) || option.maxTimeoutSeconds <= CLOCK_SKEW_SECONDS) {
+    return new PaymentError('UNSUPPORTED_SCHEME', `The offer asks for ${option.maxTimeoutSeconds}s of validity, which cannot be paid: it must be a whole number above ${CLOCK_SKEW_SECONDS}s`)
   }
   if (option.maxTimeoutSeconds > rules.maxValiditySeconds) {
     return new PaymentError('AUTHORIZATION_TOO_LONG', `The offer asks for ${option.maxTimeoutSeconds}s of validity, the maximum is ${rules.maxValiditySeconds}s`)
