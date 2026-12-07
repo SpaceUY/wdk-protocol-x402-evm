@@ -1,11 +1,15 @@
 import { encodePaymentRequiredHeader, encodePaymentResponseHeader } from '@x402/core/http'
 
+import { createMemorySpendStore } from '../src/budget/create-memory-spend-store.js'
 import { createX402Client } from '../src/client/create-x402-client.js'
 import { ASSET_CATALOG } from '../src/networks/asset-catalog.js'
 import { PaymentError } from '../src/errors.js'
+import { createNativeAuthorizer } from '../src/native/create-native-authorizer.js'
+import { X402ProtocolEvm } from '../src/native/x402-protocol-evm.js'
 import { createFakeAccount } from './fakes/fake-account.js'
 import { createFakeAuthorizer } from './fakes/fake-authorizer.js'
 import { createFakeChain } from './fakes/fake-chain.js'
+import { createGovernedAccount } from './fakes/fake-governed-account.js'
 import { createFakeSpendStore } from './fakes/fake-spend-store.js'
 
 const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e'
@@ -708,5 +712,32 @@ describe('payments.reconcile', () => {
     const { client } = setup()
 
     await expect(client.payments.reconcile('nope')).rejects.toThrow('Unknown payment')
+  })
+})
+
+describe('with the native authorizer', () => {
+  test('settles two payments and rejects the third, with the same client.fetch', async () => {
+    const account = createGovernedAccount({ address: PAYER, balances: { [USDC.toLowerCase()]: 1_000_000n } })
+    const rules = { allowedOrigins: [SELLER], allowedRecipients: [PAY_TO], maxPerPayment: { USDC: 50_000n }, maxValiditySeconds: 300 }
+    const budget = { id: 'budget-1', dailyLimits: { USDC: 50_000n }, store: createMemorySpendStore() }
+    account.registerProtocol('x402', X402ProtocolEvm, { network: NETWORK, assets: ASSET_CATALOG, rules, budget })
+    const networks = [{ network: NETWORK, getAccount: async () => account }]
+    const client = createX402Client({
+      networks,
+      assets: ASSET_CATALOG,
+      rules,
+      budget,
+      chain: createFakeChain(),
+      fetch: createSeller().fetch,
+      authorizer: createNativeAuthorizer({ networks, label: 'x402' }),
+      now: () => NOW_MS
+    })
+
+    const results = []
+    for (const paymentId of ['pay-1', 'pay-2', 'pay-3']) results.push(await client.fetch(URL_REPORT, { paymentId }))
+
+    expect(results.map((result) => result.status)).toEqual(['settled', 'settled', 'rejected'])
+    expect(results[2].error.code).toBe('DAILY_BUDGET_EXCEEDED')
+    expect(account.state.signatures).toBe(2)
   })
 })

@@ -37,10 +37,30 @@ If something breaks halfway, the module checks what really happened before tryin
 | `src/budget/` | Keeps track of how much was spent or reserved. |
 | `src/reconcile/` | Recovers payments that got stuck or unclear. |
 | `src/events/` | Tells the app what happened: rejected, signed, pending, settled. |
+| `src/native/` | The WDK Core integration (`wdk-protocol-x402-evm/native`). See below. |
 | `tests/` | Tests. `tests/fakes/` has stand-ins for parts another dev is still building. |
 | `docs/task-split.md` | Who builds what, in what order, and how we know it is done. |
 
 The demo lives in a separate repo, `wdk-x402-demo`. It has a small fake API that charges for `GET /report`, a SQLite store, and two scripts, `manual.ts` and `with-module.ts`. They do the same thing, one by hand and one with this module, so we can compare them.
+
+## Use it inside WDK Core (native entry)
+
+The main entry has no dependency on `@tetherto/wdk-wallet`. The native part lives in its own entry, `wdk-protocol-x402-evm/native`, and needs `@tetherto/wdk-wallet` installed (it is an optional peer dependency).
+
+- `X402ProtocolEvm`: the protocol you register on a WDK account. Its only public method is `authorizePayment`. It runs the same checks as `createAuthorizer`, on the account Core gives it, so a policy on the account also governs `signTypedData`.
+- `createNativeAuthorizer({ networks, label })`: gives `createX402Client` an `authorizer` that asks the account for its protocol (`account.getX402Protocol(label)`). `client.fetch` does not change.
+
+```js
+import { createX402Client } from 'wdk-protocol-x402-evm'
+import { X402ProtocolEvm, createNativeAuthorizer } from 'wdk-protocol-x402-evm/native'
+
+account.registerProtocol('x402', X402ProtocolEvm, { network, assets, rules, budget })
+
+const networks = [{ network, getAccount: async () => account }]
+const client = createX402Client({ networks, assets, rules, budget, chain, authorizer: createNativeAuthorizer({ networks, label: 'x402' }) })
+```
+
+Two cases come back as `rejected`, with zero signatures and the original error in `cause`: the protocol is not registered (`PROTOCOL_UNAVAILABLE`) and a policy denies `authorizePayment` (`POLICY_DENIED`). Any other error is thrown, and the client leaves the payment `pending`.
 
 ## First goal
 

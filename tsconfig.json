@@ -1,6 +1,7 @@
 {
   "include": [
     "index.js",
+    "native.js",
     "src/**/*.js",
   ],
   "compilerOptions": {

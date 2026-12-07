@@ -8,6 +8,7 @@
   "types": "./types/index.d.ts",
   "files": [
     "index.js",
+    "native.js",
     "src",
     "types"
   ],
@@ -21,6 +22,7 @@
     "@x402/core": "2.33.0"
   },
   "devDependencies": {
+    "@tetherto/wdk-wallet": "1.0.0-beta.28",
     "@x402/evm": "2.33.0",
     "cross-env": "7.0.3",
     "jest": "30.4.2",
@@ -33,6 +35,10 @@
       "types": "./types/index.d.ts",
       "default": "./index.js"
     },
+    "./native": {
+      "types": "./types/native.d.ts",
+      "default": "./native.js"
+    },
     "./package": {
       "default": "./package.json"
     }
@@ -41,5 +47,18 @@
     "ignore": [
       "tests/**/*.js"
     ]
+  },
+  "peerDependencies": {
+    "@tetherto/wdk-wallet": "1.0.0-beta.28"
+  },
+  "peerDependenciesMeta": {
+    "@tetherto/wdk-wallet": {
+      "optional": true
+    }
+  },
+  "jest": {
+    "moduleNameMapper": {
+      "^@tetherto/wdk-wallet/protocols$": "<rootDir>/tests/fakes/fake-x402-protocol-base.js"
+    }
   }
 }
