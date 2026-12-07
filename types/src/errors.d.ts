@@ -11,6 +11,7 @@ export const PaymentErrorCode: Readonly<{
     NO_FUNDED_NETWORK: "NO_FUNDED_NETWORK";
     INTENT_MISMATCH: "INTENT_MISMATCH";
     PAYMENT_ID_CONFLICT: "PAYMENT_ID_CONFLICT";
+    PROTOCOL_UNAVAILABLE: "PROTOCOL_UNAVAILABLE";
 }>;
 /** @typedef {keyof typeof PaymentErrorCode} PaymentErrorCodeName */
 export class PaymentError extends Error {
@@ -22,6 +23,6 @@ export class PaymentError extends Error {
     constructor(code: PaymentErrorCodeName, message: string, options?: {
         cause?: unknown;
     });
-    code: "POLICY_DENIED" | "ORIGIN_NOT_ALLOWED" | "RECIPIENT_NOT_ALLOWED" | "AMOUNT_ABOVE_LIMIT" | "DAILY_BUDGET_EXCEEDED" | "UNSUPPORTED_SCHEME" | "UNSUPPORTED_ASSET" | "AUTHORIZATION_TOO_LONG" | "NO_FUNDED_NETWORK" | "INTENT_MISMATCH" | "PAYMENT_ID_CONFLICT";
+    code: "POLICY_DENIED" | "ORIGIN_NOT_ALLOWED" | "RECIPIENT_NOT_ALLOWED" | "AMOUNT_ABOVE_LIMIT" | "DAILY_BUDGET_EXCEEDED" | "UNSUPPORTED_SCHEME" | "UNSUPPORTED_ASSET" | "AUTHORIZATION_TOO_LONG" | "NO_FUNDED_NETWORK" | "INTENT_MISMATCH" | "PAYMENT_ID_CONFLICT" | "PROTOCOL_UNAVAILABLE";
 }
 export type PaymentErrorCodeName = keyof typeof PaymentErrorCode;
