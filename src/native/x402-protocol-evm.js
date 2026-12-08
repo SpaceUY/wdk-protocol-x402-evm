@@ -21,18 +21,19 @@ import { createAuthorizer } from '../authorization/create-authorizer.js'
 
 export class X402ProtocolEvm extends X402Protocol {
   /**
-   * @param {import('../types.js').X402Account} account
+   * @param {import('@tetherto/wdk-wallet').IWalletAccount} account
    * @param {X402ProtocolEvmConfig} config
    */
   constructor (account, config) {
     super(account, config)
     const { network, assets, rules, budget } = config
+    const signer = /** @type {import('../types.js').X402Account} */ (/** @type {unknown} */ (account))
 
     /**
      * @private
      * @type {Authorizer}
      */
-    this._authorizer = createAuthorizer({ networks: [{ network, getAccount: async () => account }], assets, rules, budget })
+    this._authorizer = createAuthorizer({ networks: [{ network, getAccount: async () => signer }], assets, rules, budget })
   }
 
   /**
