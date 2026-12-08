@@ -16,12 +16,12 @@ Instaladas con `npm install --save-exact --ignore-scripts` en `compat/`. El `pac
 |---|---|
 | `@tetherto/wdk` (Core) | `1.0.0-beta.24` |
 | `@tetherto/wdk-wallet-evm` | `1.0.0-beta.29` |
-| `@tetherto/wdk-policies` | `1.0.0-beta.2` |
+| `@tetherto/wdk-policies` | `1.0.0-beta.3` |
 | `@tetherto/wdk-wallet` (dependencia) | `1.0.0-beta.28`, una sola copia en el árbol |
 | `viem` (solo para verificar la firma) | `2.58.10` |
 | Node usado | `v22.13.0` |
 
-Son las mismas versiones que usaron los spikes SP1 a SP12, y las últimas publicadas con el tag `latest` al 2026-12-04.
+Hasta el 2026-12-04 (A1) policies estaba en `1.0.0-beta.2`, igual que en los spikes SP1 a SP12. El 2026-12-08 (C2) se subió a `1.0.0-beta.3`, que es la que fija la Etapa 2 (tag `latest` en npm a esa fecha). Las demás versiones no cambiaron.
 
 ### Resultados [ejecutado]
 
@@ -42,6 +42,29 @@ node sign-and-deny.mjs   # imprime un reporte y "A1 OK"
 
 La cuenta es de una frase semilla aleatoria, el RPC apunta a `127.0.0.1:1` (no responde) y no hay fondos. Firmar no necesita red.
 
+### Repetida con `wdk-policies@1.0.0-beta.3` (C2)
+
+Fecha: 2026-12-08. Autor: Dev 1.
+Pregunta: ¿A1 sigue pasando si se cambia **solo** `@tetherto/wdk-policies` de `1.0.0-beta.2` a `1.0.0-beta.3`?
+Respuesta: **sí**, `A1 OK`. [ejecutado]
+
+Cambio hecho en `compat/`: `npm install --save-exact --ignore-scripts @tetherto/wdk-policies@1.0.0-beta.3`. En el `package-lock.json` sale `bare-node-runtime@1.5.6` y no entra ningún paquete nuevo: `bare-wdk-runtime@3.0.2` ya estaba en el árbol por `wdk`, `wdk-wallet` y `wdk-wallet-evm`. Sigue habiendo una sola copia de `@tetherto/wdk-wallet` (`1.0.0-beta.28`).
+
+| Criterio de A1 | Resultado con beta.3 |
+|---|---|
+| La cuenta tiene `getAddress`, `getTokenBalance` y `signTypedData` | Los tres existen |
+| Con una policy que permite, la cuenta firma una autorización EIP-3009 válida | 1 firma. La firma se recupera a la dirección de la cuenta |
+| Con una policy que deniega, no hay firma | **0 firmas** en la cuenta real |
+| La causa del rechazo llega intacta | `PolicyViolationError` con `policyId: a1-spike` y `ruleName: deny-all-signatures` |
+
+El reporte es igual al de beta.2, campo por campo, salvo la versión de policies. También da `A1 OK` con un `npm ci` limpio y con Node `22.13.0`, `22.23.5` y `24.22.3`.
+
+Qué cambió entre beta.2 y beta.3 (código publicado del paquete):
+
+- **Se puede nombrar una cuenta por dirección** en una policy `account`: `accounts: [{ address: '0x…' }]`. La dirección se lee solo si el wallet tiene una entrada así, y se guarda una vez por cuenta. Las policies de esta prueba son `project` y no cambian.
+- `bare.js` usa `bare-wdk-runtime` en vez de `bare-node-runtime` (solo se carga en Bare).
+- Sin cambios en `structuredClone`, en las exclusiones del proxy ni en los códigos y motivos de denegación.
+
 ### Qué tiene que saber el resto del equipo (B2, B4, B5)
 
 - **`signTypedData` existe** en `wdk-wallet-evm@1.0.0-beta.29`. Se llama con `{ domain, types, message }` y devuelve la firma como texto hexadecimal.
@@ -61,15 +84,15 @@ La beta alternativa es **`1.0.0-beta.29`**, la fijada arriba. Fijar siempre la v
 
 ### Avisos y límites
 
-- **Node:** npm avisó (`EBADENGINE`) que `bare-module-lexer` pide Node `^22.21`. A1 usó `22.13` y todo funcionó. B1 usó Node `24.22.1` (ver abajo). Conviene probar en `22.21` o superior antes de J1.
-- **Vulnerabilidades:** `npm audit` marca 3 de severidad alta en una cadena: `ws` (denegación de servicio por memoria) ← `ethers` ← `wdk-wallet-evm`. La corrección es un cambio mayor de versión de Tether. **No se tocó.** Queda para comentar con Tether.
+- **Node:** con Node `22.13.0` npm avisa (`EBADENGINE`) que `bare-module-lexer` pide Node `^22.21.0 || >=24.9.0`. Con `22.23.5` no hay aviso. A1 pasa con `22.13.0`, `22.23.5` y `24.22.3` [ejecutado en C2]. B1 usó Node `24.22.1` (ver abajo).
+- **Vulnerabilidades:** `npm audit` marca 3 de severidad alta en una cadena: `ws` (denegación de servicio por memoria) ← `ethers` ← `wdk-wallet-evm`. Con policies `beta.3` el resultado es el mismo [ejecutado en C2]. La corrección es un cambio mayor de versión de Tether. **No se tocó.** Queda para comentar con Tether.
 - **No probado en A1** [sin verificar]:
   - el método `authorizePayment` y el registro de un tipo x402 en Core (Etapa 2, requiere los forks);
   - una policy que rechace por URL u origen (policies de Core sin cambios no ven la URL);
   - una condición que **rechace** un mensaje que no coincide (se probó "permitir todo lo esperado" y "denegar todo", no el término medio);
   - `getTokenBalance` con saldo real (no hay red en esta prueba);
   - el SDK `@x402/*`: lo cubre la sección de B1, más abajo;
-  - Bare (SP11 lo cubrió en el entorno de spikes, no con este árbol de A1).
+  - Bare (SP11 lo cubrió en el entorno de spikes, no con este árbol de A1, ni con `wdk-policies@1.0.0-beta.3`).
 
 ## SDK de x402 (B1)
 
