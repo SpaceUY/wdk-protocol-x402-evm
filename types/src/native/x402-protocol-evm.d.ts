@@ -14,10 +14,10 @@
  */
 export class X402ProtocolEvm extends X402Protocol {
     /**
-     * @param {import('../types.js').X402Account} account
+     * @param {import('@tetherto/wdk-wallet').IWalletAccount} account
      * @param {X402ProtocolEvmConfig} config
      */
-    constructor(account: import("../types.js").X402Account, config: X402ProtocolEvmConfig);
+    constructor(account: import("@tetherto/wdk-wallet").IWalletAccount, config: X402ProtocolEvmConfig);
     /**
      * @private
      * @type {Authorizer}

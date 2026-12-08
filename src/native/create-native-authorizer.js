@@ -4,11 +4,13 @@ import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').NetworkId} NetworkId */
 /** @typedef {import('../authorization/create-authorizer.js').Authorizer} Authorizer */
+/** @typedef {import('../authorization/create-authorizer.js').AuthorizeRequest} AuthorizeRequest */
+/** @typedef {import('../authorization/create-authorizer.js').AuthorizeResult} AuthorizeResult */
 
 /**
  * @typedef {Object} NativeNetworkConfig
  * @property {NetworkId} network
- * @property {() => Promise<{ getX402Protocol: (label: string) => Authorizer }>} getAccount
+ * @property {() => Promise<{ getX402Protocol: (label: string) => { authorizePayment: (request: AuthorizeRequest) => Promise<unknown> } }>} getAccount
  */
 
 /**
@@ -31,7 +33,7 @@ export function createNativeAuthorizer ({ networks, label }) {
       }
 
       try {
-        return await protocol.authorizePayment(request)
+        return /** @type {AuthorizeResult} */ (await protocol.authorizePayment(request))
       } catch (error) {
         if (/** @type {Error} */ (error)?.name === 'PolicyViolationError') {
           return { status: 'rejected', error: new PaymentError('POLICY_DENIED', 'A policy denied the payment', { cause: error }) }
