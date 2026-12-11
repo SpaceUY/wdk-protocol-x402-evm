@@ -1,49 +1,170 @@
-# wdk-protocol-x402-evm
+<p align="center">
+  <img
+    src="docs/assets/hero.svg"
+    alt="WDK x402 · wdk-protocol-x402-evm · x402 buyer module: validate, reserve, sign once, reconcile · built by SpaceDev"
+    width="900"
+  />
+</p>
 
-> Status: Stage 1 in progress. The client, the authorizer, the in-memory store, network selection, the event hook and reconciliation are implemented. The SQLite store and the demo live in `wdk-x402-demo`.
+<p align="center">
+  <strong>Pay for APIs with a WDK wallet, inside limits the app defines, decided before any signature exists.</strong>
+</p>
 
-## What is this?
+<p align="center">
+  <code>X402 V2 BUYER</code>
+  &nbsp;·&nbsp;
+  <code>EXACT · EIP-3009</code>
+  &nbsp;·&nbsp;
+  <code>RESERVE BEFORE SIGNING</code>
+  &nbsp;·&nbsp;
+  <code>SIGN ONCE</code>
+  &nbsp;·&nbsp;
+  <code>TESTNET ONLY</code>
+</p>
 
-Some APIs charge a small price each time you use them. [x402](https://github.com/x402-foundation/x402) is a way to pay for that with a crypto wallet, right inside the web request.
+<p align="center">
+  <sub>JavaScript ESM + JSDoc · <code>@x402/core</code> 2.33.0 · optional peer <code>@tetherto/wdk-wallet</code> 1.0.0-beta.28 · tested end to end with USDC on Base Sepolia</sub>
+</p>
 
-This module lets an app that uses a [WDK](https://docs.wdk.tether.io/sdk/core-module/) wallet pay for those APIs, safely and automatically.
+<p align="center">
+  <sub>Repositories: <code>wdk-protocol-x402-evm</code> (this repo) &nbsp;·&nbsp; <a href="https://github.com/SpaceUY/wdk-x402-demo"><code>wdk-x402-demo</code></a> &nbsp;·&nbsp; <a href="https://github.com/SpaceUY/wdk-wallet"><code>wdk-wallet</code></a> &nbsp;·&nbsp; <a href="https://github.com/SpaceUY/wdk"><code>wdk</code></a> &nbsp;·&nbsp; <a href="https://github.com/SpaceUY/wdk-policies"><code>wdk-policies</code></a></sub>
+</p>
 
-## How it works, in simple words
+## What this is
 
-1. The app asks an API for a report.
-2. The API answers: "That costs 0.02 USDC" (this is the `402` response).
-3. The module picks a network where the wallet has money.
-4. WDK Core checks the rules: is this API allowed? Is the price okay?
-5. The wallet signs the payment and the module asks again.
-6. The API sends back the report.
+<p>
+  Some APIs charge a small price each time you use them.
+  <a href="https://github.com/x402-foundation/x402">x402</a> is a way to pay for that with a crypto wallet,
+  right inside the web request: the provider answers <code>402 Payment Required</code> with its payment options,
+  the client requests the resource again with a signed authorization (EIP-3009
+  <code>transferWithAuthorization</code>) in the <code>PAYMENT-SIGNATURE</code> header, and the provider's
+  facilitator verifies and settles on the blockchain.
+</p>
 
-If something breaks halfway, the module checks what really happened before trying to pay again. So nobody pays twice.
+<p>
+  <code>wdk-protocol-x402-evm</code> is the buyer side of that flow for apps and agents that use a
+  <a href="https://docs.wdk.tether.io/sdk/core-module/">WDK</a> wallet. It validates payment offers, enforces
+  spending limits, reserves budget before signing, and reconciles uncertain payments using on-chain evidence.
+  It can be used standalone or registered in WDK Core, where policies can govern both the payment intent and the
+  signature.
+</p>
 
-## What the app controls
+<p>
+  <strong>Built with:</strong>
+  <code>@x402/core</code>
+  · JavaScript ESM + JSDoc (types generated with <code>tsc</code>)
+  · Jest
+  · standard
+</p>
 
-- Which APIs and recipients are allowed.
-- The max price per payment.
-- The max spending per day.
-- Where payments are saved (the "store").
+## The problem
 
-## Folders
+<p>
+  An app or agent that pays for APIs with its wallet needs limits that the HTTP 402 flow does not provide on its
+  own. Whoever signs automatically can overpay, pay the wrong recipient, pay twice for the same resource, or lose the
+  response after signing and not know whether the charge went through. The protocol does not settle these
+  questions: the buyer does.
+</p>
 
-| Folder | What goes here |
-| --- | --- |
-| `src/types.js`, `src/errors.js` | The shared shapes and error codes. The contract between devs. |
-| `src/client/` | Asks the API and handles the `402` answer. |
-| `src/authorization/` | Checks the rules, reserves the money, signs once. |
-| `src/networks/` | Picks a network that has enough balance. |
-| `src/budget/` | Keeps track of how much was spent or reserved. |
-| `src/reconcile/` | Recovers payments that got stuck or unclear. |
-| `src/events/` | Tells the app what happened: rejected, signed, pending, settled. |
-| `src/native/` | The WDK Core integration (`wdk-protocol-x402-evm/native`). See below. |
-| `tests/` | Tests. `tests/fakes/` has stand-ins for parts another dev is still building. |
-| `docs/task-split.md` | Who builds what, in what order, and how we know it is done. |
+<blockquote>
+  This module puts those decisions in a single place, before any signature exists, with explicit rules (origin,
+  recipient, per-payment cap, maximum validity, daily budget) and persistent state.
+</blockquote>
 
-The demo lives in a separate repo, `wdk-x402-demo`. It has a small fake API that charges for `GET /report`, a SQLite store, and two scripts, `manual.ts` and `with-module.ts`. They do the same thing, one by hand and one with this module, so we can compare them.
+## Two ways to use it
 
-## Use it inside WDK Core (native entry)
+<p align="center">
+  <img
+    src="docs/assets/two-ways.svg"
+    alt="Standalone (wdk-protocol-x402-evm, no forks) versus native in WDK Core (wdk-protocol-x402-evm/native, needs the wdk-wallet, wdk and wdk-policies forks), both with client.fetch"
+    width="900"
+  />
+</p>
+
+<table>
+  <tr>
+    <th></th>
+    <th>Standalone</th>
+    <th>Native in WDK Core</th>
+  </tr>
+  <tr>
+    <td><strong>Entry point</strong></td>
+    <td><code>wdk-protocol-x402-evm</code></td>
+    <td><code>wdk-protocol-x402-evm/native</code></td>
+  </tr>
+  <tr>
+    <td><strong>Needs the forks</strong></td>
+    <td>No. Only dependency: <code>@x402/core</code>. <code>@tetherto/wdk-wallet</code> is an <strong>optional</strong> peer, and nothing outside <code>src/native/</code> imports it</td>
+    <td>Yes: <code>wdk-wallet</code> (base class <code>X402Protocol</code>), <code>wdk</code> (<code>getX402Protocol</code>), and <code>wdk-policies</code> (governance of the protocol)</td>
+  </tr>
+  <tr>
+    <td><strong>Account</strong></td>
+    <td>Any account that signs EIP-712 (the demo uses a <code>viem</code> account)</td>
+    <td>A real WDK account, from <code>wdk.getAccount</code></td>
+  </tr>
+  <tr>
+    <td><strong>Who decides whether to sign</strong></td>
+    <td>The module's <code>createAuthorizer</code></td>
+    <td><code>X402ProtocolEvm</code>, inside the governed account</td>
+  </tr>
+  <tr>
+    <td><strong>Controls</strong></td>
+    <td>The module's limits</td>
+    <td>The same limits <strong>plus</strong> Core policies on <code>authorizePayment</code> and <code>signTypedData</code></td>
+  </tr>
+  <tr>
+    <td><strong>App interface</strong></td>
+    <td><code>client.fetch(url, { paymentId })</code></td>
+    <td>The same</td>
+  </tr>
+  <tr>
+    <td><strong>When to use it</strong></td>
+    <td>Pay with x402 without touching WDK</td>
+    <td>Have WDK policies govern payments</td>
+  </tr>
+</table>
+
+<p>
+  Moving from one to the other does not force an app rewrite: in the native way you only inject
+  <code>createNativeAuthorizer</code> and register <code>X402ProtocolEvm</code> on the account.
+</p>
+
+<blockquote>
+  The native way needs the three Tether forks (<code>wdk-wallet</code>, <code>wdk</code>,
+  <code>wdk-policies</code>). They are not published yet, so they are installed from <code>pnpm pack</code>
+  tarballs: <code>wdk-x402-demo</code> does it with <code>pnpm run install:forks</code>. The standalone way needs none
+  of them.
+</blockquote>
+
+### Standalone
+
+The module is not on the npm registry: install it from the tarball of `pnpm pack`, as `wdk-x402-demo` does with `pnpm run install:module`. The demo client `with-module.ts` uses this same configuration:
+
+```js
+import { ASSET_CATALOG, createMemorySpendStore, createRpcChainView, createX402Client } from 'wdk-protocol-x402-evm'
+
+const network = 'eip155:84532' // Base Sepolia
+
+const client = createX402Client({
+  networks: [{ network, getAccount: async () => account }], // any account that signs EIP-712
+  assets: ASSET_CATALOG,
+  rules: {
+    allowedOrigins: ['http://localhost:4021'],
+    allowedRecipients: [payTo],
+    maxPerPayment: { USDC: 20_000n }, // 0.02 USDC, in minimum units
+    maxValiditySeconds: 300
+  },
+  budget: { id: 'my-agent', dailyLimits: { USDC: 50_000n }, store: createMemorySpendStore() },
+  chain: createRpcChainView({ rpcUrls: { [network]: rpcUrl } }),
+  onPaymentEvent: (event) => { /* rejected, signed, pending, settled... */ }
+})
+
+const result = await client.fetch('http://localhost:4021/report', { paymentId: 'report-1' })
+```
+
+The in-memory store does not survive a restart. A store that does a restart implements the `SpendStore` contract of `src/types.js`; the demo has one on SQLite.
+
+### Native in WDK Core
 
 The main entry has no dependency on `@tetherto/wdk-wallet`. The native part lives in its own entry, `wdk-protocol-x402-evm/native`, and needs `@tetherto/wdk-wallet` installed (it is an optional peer dependency).
 
@@ -62,6 +183,367 @@ const client = createX402Client({ networks, assets, rules, budget, chain, author
 
 Two cases come back as `rejected`, with zero signatures and the original error in `cause`: the protocol is not registered (`PROTOCOL_UNAVAILABLE`) and a policy denies `authorizePayment` (`POLICY_DENIED`). Any other error is thrown, and the client leaves the payment `pending`.
 
-## First goal
+## What we built
 
-Pay 0.02 test USDC on Base Sepolia (a test network, no real money).
+<table>
+  <tr>
+    <td width="25%" valign="top">
+      <strong>Client</strong><br><br>
+      <code>createX402Client</code><br><br>
+      Reads the 402, picks a network with free balance, sends the payment, reads the receipt.
+    </td>
+    <td width="25%" valign="top">
+      <strong>Authorizer</strong><br><br>
+      <code>createAuthorizer</code><br><br>
+      Validates the offer against the rules, reserves the budget, signs once.
+    </td>
+    <td width="25%" valign="top">
+      <strong>Spend store</strong><br><br>
+      <code>SpendStore</code><br><br>
+      Budget, reservations and the result of each attempt. In-memory store included.
+    </td>
+    <td width="25%" valign="top">
+      <strong>Reconcile</strong><br><br>
+      <code>payments.reconcile</code><br><br>
+      Closes uncertain payments with on-chain evidence: nonce, transfer, expiry.
+    </td>
+  </tr>
+</table>
+
+<p>
+  The scope is x402 v2 buyer payments for EVM <code>GET</code> requests using the <code>exact</code> scheme with
+  EIP-3009. Applications configure the EVM networks and the asset catalog; the default catalog
+  (<code>ASSET_CATALOG</code>) contains one entry, USDC on Base Sepolia.
+</p>
+
+## The repositories
+
+Five repositories make up the proposal. The first two are new; the other three are forks of Tether's repositories with small, additive changes.
+
+| Repo | Purpose | Change vs. upstream |
+|---|---|---|
+| [`wdk-protocol-x402-evm`](https://github.com/SpaceUY/wdk-protocol-x402-evm) | Buyer module: HTTP client, x402 codec, asset catalog, network selection, authorization, store contract, reconciliation, events, `./native` entry | New repo |
+| [`wdk-x402-demo`](https://github.com/SpaceUY/wdk-x402-demo) | `GET /report` seller, SQLite store, `manual.ts`, `with-module.ts`, `with-wdk-native.ts`, native controlled cases, fork installation from tarballs | New repo |
+| [`wdk-wallet`](https://github.com/SpaceUY/wdk-wallet) (fork of [`tetherto/wdk-wallet`](https://github.com/tetherto/wdk-wallet)) | Base class `X402Protocol` with `authorizePayment(request)` | +396 lines in 5 files. Changes nothing existing |
+| [`wdk`](https://github.com/SpaceUY/wdk) (fork of [`tetherto/wdk`](https://github.com/tetherto/wdk)) | Core: the `x402` category, per-account and global registration, `getX402Protocol(label)` | +291/−9 in 4 files. Other categories are unchanged |
+| [`wdk-policies`](https://github.com/SpaceUY/wdk-policies) (fork of [`tetherto/wdk-policies`](https://github.com/tetherto/wdk-policies)) | Governs `authorizePayment` and `signTypedData` on the governed account | +313/−20 in 7 files |
+
+## Architecture
+
+<p align="center">
+  <img
+    src="docs/assets/architecture.svg"
+    alt="Repository map (module, demo, @x402/core and the three Tether forks, split by whether they need the forks) and the module components under src/"
+    width="900"
+  />
+</p>
+
+<p>
+  The folders of <code>src/</code> talk to each other only through the contracts in <code>types.js</code> and
+  <code>errors.js</code>. <code>native</code> connects to the client only by injecting an <code>authorizer</code>,
+  and reuses <code>authorization</code> internally.
+</p>
+
+<table>
+  <tr>
+    <td><strong><code>src/types.js</code>, <code>src/errors.js</code></strong></td>
+    <td>The shared shapes and error codes. The contract between the parts.</td>
+  </tr>
+  <tr>
+    <td><strong><code>src/client/</code></strong></td>
+    <td>Asks the API and handles the <code>402</code> answer: <code>fetch</code>, <code>payments.reconcile</code> and the x402 codec.</td>
+  </tr>
+  <tr>
+    <td><strong><code>src/authorization/</code></strong></td>
+    <td>Checks the rules, reserves the money, signs once.</td>
+  </tr>
+  <tr>
+    <td><strong><code>src/networks/</code></strong></td>
+    <td>The asset catalog, and the choice of a network that has enough free balance.</td>
+  </tr>
+  <tr>
+    <td><strong><code>src/budget/</code></strong></td>
+    <td>Keeps track of how much was spent or reserved (the in-memory <code>SpendStore</code>).</td>
+  </tr>
+  <tr>
+    <td><strong><code>src/reconcile/</code></strong></td>
+    <td>Recovers payments that got stuck or unclear, with a chain view over RPC.</td>
+  </tr>
+  <tr>
+    <td><strong><code>src/events/</code></strong></td>
+    <td>Tells the app what happened: rejected, signed, pending, settled.</td>
+  </tr>
+  <tr>
+    <td><strong><code>src/native/</code></strong></td>
+    <td>The WDK Core integration (<code>wdk-protocol-x402-evm/native</code>).</td>
+  </tr>
+  <tr>
+    <td><strong><code>tests/</code></strong></td>
+    <td>Tests. <code>tests/fakes/</code> has stand-ins for the account, the chain, the store and the WDK base class.</td>
+  </tr>
+  <tr>
+    <td><strong><code>docs/task-split.md</code></strong></td>
+    <td>Who builds what, in what order, and how we know it is done.</td>
+  </tr>
+</table>
+
+The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `GET /report`, a SQLite store, and three clients (`manual.ts`, `with-module.ts`, `with-wdk-native.ts`) that run the same scenario by hand, with this module, and on WDK Core.
+
+## How a payment works
+
+<p align="center">
+  <img
+    src="docs/assets/payment-flow.svg"
+    alt="Sequence of a successful payment: the reservation is persisted before the signature, and the account signs exactly once"
+    width="900"
+  />
+</p>
+
+<p>
+  The client handles network, HTTP, and the attempt state. The authorizer validates, reserves, and requests the
+  signature. The store keeps the budget, the reservations, and the result of each attempt. If something breaks
+  halfway, the module checks what really happened before trying to pay again, so nobody pays twice.
+</p>
+
+**What the app controls**
+
+- Which origins and recipients are allowed.
+- The max price per payment and the maximum validity of an authorization.
+- The max spending per day, per asset (UTC day).
+- The networks, the asset catalog and where payments are saved (the store).
+
+**What `client.fetch` returns**
+
+| Status | Meaning |
+| --- | --- |
+| `settled` | Paid, with settlement evidence (`txHash`). |
+| `rejected` | Rejected before signing, with a `PaymentErrorCode`. |
+| `pending` | The money may have moved: reconcile it before paying again. |
+| `released` | The reservation was released, with the evidence that closed it. |
+| `free` | The resource needed no payment. |
+
+`PaymentErrorCode`: `POLICY_DENIED`, `ORIGIN_NOT_ALLOWED`, `RECIPIENT_NOT_ALLOWED`, `AMOUNT_ABOVE_LIMIT`, `DAILY_BUDGET_EXCEEDED`, `UNSUPPORTED_SCHEME`, `UNSUPPORTED_ASSET`, `AUTHORIZATION_TOO_LONG`, `NO_FUNDED_NETWORK`, `INTENT_MISMATCH`, `PAYMENT_ID_CONFLICT`, `PROTOCOL_UNAVAILABLE`.
+
+## Guarantees
+
+<p align="center">
+  <img
+    src="docs/assets/guarantees-and-states.svg"
+    alt="Rejections with zero signatures (policy on authorizePayment, module limits, policy on signTypedData) and the payment states around Pending"
+    width="900"
+  />
+</p>
+
+<table>
+  <tr>
+    <td><strong>Zero signatures on any rejection</strong></td>
+    <td>Every rejection case is tested with three checks: signatures, rows in the store, and authorized requests to the seller.</td>
+  </tr>
+  <tr>
+    <td><strong>Reserve before signing, sign only once</strong></td>
+    <td>Only the winner of the reservation reaches the single call to the signer. If the signature fails in an unknown way, the payment stays <code>pending</code>.</td>
+  </tr>
+  <tr>
+    <td><strong>When in doubt, <code>pending</code></strong></td>
+    <td>An ambiguous response, a timeout, or a missing receipt leaves the payment pending.</td>
+  </tr>
+  <tr>
+    <td><strong>Never release or confirm without evidence</strong></td>
+    <td>Local time, a negative answer from the seller, or an RPC error do not release a reservation.</td>
+  </tr>
+  <tr>
+    <td><strong>Idempotency</strong></td>
+    <td>Key <code>(budgetId, paymentId)</code> with a request fingerprint; the same <code>paymentId</code> recovers the state with no second charge, and conflicts are detected.</td>
+  </tr>
+  <tr>
+    <td><strong>Fail closed</strong></td>
+    <td>The codec rejects invalid offers; a request containing functions or a <code>Response</code> fails before reaching the protocol.</td>
+  </tr>
+  <tr>
+    <td><strong>Amounts as <code>bigint</code></strong></td>
+    <td>Never as <code>number</code>.</td>
+  </tr>
+  <tr>
+    <td><strong>No sensitive data in logs or events</strong></td>
+    <td>No keys, signatures, authorizations, or URLs with sensitive parameters.</td>
+  </tr>
+  <tr>
+    <td><strong>Testnet only</strong></td>
+    <td>Test wallets only. Seeds and keys only through environment variables.</td>
+  </tr>
+</table>
+
+**Surface in native mode**
+
+- `authorizePayment` is the **only** public method of `X402ProtocolEvm`; `wdk-policies` denies any other by default.
+- The governed account hides `_` members; the protocol does not use them.
+- Core builds the protocol on the governed account, so the `signTypedData` policy cannot be bypassed.
+- With any policy in place, both operations need an explicit `ALLOW` rule: without one, `NO_APPLICABLE_RULE`.
+
+<blockquote>
+  <strong>Outside the threat model.</strong> A compromised process, or anyone holding references to the raw account
+  or the seed, can bypass local controls. An allowed call can still spend within its scope even if it comes from a
+  prompt injection: the limits bound the damage, they do not remove it. The facilitator is third-party; an external
+  spend from the wallet changes the observed balance, and concurrency protection covers the attempts that share the
+  store.
+</blockquote>
+
+## Compared with Tether's WDK today
+
+<p align="center">
+  <img
+    src="docs/assets/before-vs-after.svg"
+    alt="Signing path today (app, @x402/fetch, EVM account) versus with this proposal (native authorizer, getX402Protocol, policy on authorizePayment, X402ProtocolEvm, policy on signTypedData, EVM account)"
+    width="900"
+  />
+</p>
+
+<p>
+  Tether already documents how to pay x402 with a WDK wallet: <code>WalletManagerEvm</code> is used as the signer
+  of the <code>@x402/fetch</code> SDK, and USD₮0 on Plasma and Stable is recommended. This module does not replace
+  that: it adds what that page leaves to the developer and integrates it into Core.
+</p>
+
+| Capability | Tether's WDK today | With this module |
+|---|---|---|
+| Pay an x402 resource | Yes, as an SDK pattern: EVM account + `@x402/fetch` (docs: wallet-evm beta.19, x402 2.26.0) | Client with its own codec on top of `@x402/core` 2.33.0; same WDK account |
+| Protocol category in Core | No. Core recognizes `swap`, `bridge`, `lending`, `fiat`, `swidge`, and `sda` | Yes: `X402Protocol`, registration, and `getX402Protocol(label)` |
+| Per-payment cap | Yes: `setSpendControls` of the x402 SDK (`maxAmountPerPayment` per asset) | Yes, plus origin, recipient, and maximum validity |
+| Cumulative budget | Not documented. The policies docs say per-call limits are "not a total spending budget" | Daily budget per asset (UTC day), persisted and with reservations |
+| Reserve before signing, and concurrency | Not documented | Atomic reservation in the store; one signature per attempt |
+| Idempotency | Not documented | Key `(budgetId, paymentId)` with a request fingerprint; conflicts detected |
+| Uncertain payment | The docs say to check the status before using the response body | Stays `pending` and is reconciled with on-chain evidence |
+| Network choice | The default client takes the first compatible option, not by balance | Picks the first one with free balance (balance minus reservations) |
+| Policies on the payment | The list of governable operations does not include x402. The x402 example uses the account directly | `authorizePayment` and `signTypedData` governed, with default-deny |
+| Globally registered protocol | The docs warn that these receive the raw account, and their nested calls bypass the policy | For `x402`, Core always builds on the governed account |
+| Tokens and networks | Recommends USD₮0 on Plasma and Stable | Configurable EVM networks and asset catalog. The default catalog contains USDC on Base Sepolia |
+
+<sub>Sources: <code>upstream/main</code> of <code>wdk</code> (1.0.0-beta.24, 2026-12-02), <code>wdk-wallet</code> (1.0.0-beta.28, 2026-12-02) and <code>wdk-policies</code> (1.0.0-beta.3, 2026-12-04), and the public pages <a href="https://docs.wdk.tether.io/ai/x402">x402</a> and <a href="https://docs.wdk.tether.io/sdk/core-module/guides/transaction-policies">Transaction Policies</a>, read on 2026-12-11. "Not documented" means it does not appear on those pages, not that it does not exist.</sub>
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <strong>A single decision point</strong><br><br>
+      Limits live before the signature and are not split between the app and the SDK.
+    </td>
+    <td width="33%" valign="top">
+      <strong>State and recovery</strong><br><br>
+      Budget, reservations, and attempts persist; a crash does not cause a double payment.
+    </td>
+    <td width="33%" valign="top">
+      <strong>Integration with policies</strong><br><br>
+      An x402 payment is governed by the same mechanism as a swap or a bridge.
+    </td>
+  </tr>
+</table>
+
+## Use cases
+
+| Case | How it is solved | Way |
+|---|---|---|
+| An agent consuming a paid API with a cap | Per-payment cap and daily budget; the third attempt is blocked before signing | Standalone or native |
+| An origin allowed by the app but vetoed by corporate policy | A policy on `authorizePayment` denies it with 0 reservations and 0 signatures | Native |
+| Control the exact content of what is signed | A policy on `signTypedData` allows or denies the EIP-712 message and the reservation is released | Native |
+| Process crash or lost response | The same `paymentId` recovers the state and reconciles, with no second charge | Both |
+| Several networks configured | Picks the first with free balance; if all are exhausted, an error with no signature | Both |
+| One budget per scope | A dedicated `budgetId` per client or per agent | Both |
+
+## Verification
+
+<table>
+  <tr>
+    <td><strong>Module tests</strong></td>
+    <td>10 suites, 276 tests</td>
+  </tr>
+  <tr>
+    <td><strong>Native, controlled</strong></td>
+    <td>In <code>wdk-x402-demo</code>: 3 suites, 8 tests with real Core, <code>wdk-policies</code>, an EVM account and SQLite. They cover the rejections above, default-deny, the unregistered protocol, and the no-policies mode.</td>
+  </tr>
+  <tr>
+    <td><strong>Base Sepolia</strong></td>
+    <td>On 2026-12-11, the three demo clients each settled two payments of 0.02 USDC with the public facilitator and blocked their third attempt with <code>DAILY_BUDGET_EXCEEDED</code>; a rerun with the same store produced zero new signatures. The <code>wdk-x402-demo</code> README lists the transaction hashes.</td>
+  </tr>
+  <tr>
+    <td><strong>Packaging and native runtime</strong></td>
+    <td>The three WDK forks and the module were installed from packed tarballs, with a single copy of <code>@tetherto/wdk-wallet</code> (1.0.0-beta.28). With the real <code>X402ProtocolEvm</code> on Node 22.23.5, Node 24.22.3, and Bare 1.39.0, an allowed payment signed once, and a signature denied by policy returned <code>POLICY_DENIED</code> with zero signatures and the reservation released.</td>
+  </tr>
+</table>
+
+```bash
+pnpm install --frozen-lockfile
+pnpm test              # Jest (ESM)
+pnpm run lint          # standard
+pnpm run build:types   # regenerates types/ with tsc
+```
+
+## Limitations
+
+<table>
+  <tr>
+    <td valign="top"><strong>Scope</strong></td>
+    <td>x402 v2 buyer payments for EVM <code>GET</code> requests with the <code>exact</code> scheme and EIP-3009. <code>POST</code>, <code>upfront</code>, and <code>escrow</code> are outside the current scope. Reconciliation is invoked by payment ID; automatic startup reconciliation and a durable audit queue are outside the current scope.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Assets and networks</strong></td>
+    <td>Applications configure the EVM networks and asset catalog; assets missing from the configured catalog are rejected with <code>UNSUPPORTED_ASSET</code>. Only test USDC on Base Sepolia was tested end to end. USD₮0 was <strong>not</strong> tested.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Forks not published</strong></td>
+    <td>The native way installs them from tarballs. The lockfile of <code>wdk</code> and <code>wdk-policies</code> points to the registry's <code>wdk-wallet</code>, which has no <code>X402Protocol</code>: until they are published, <code>pnpm install --frozen-lockfile</code> and <code>pnpm test</code> in those forks pass only after installing the tarballs first.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>One wallet copy</strong></td>
+    <td>Core finds the base class with <code>instanceof</code>: with two copies of <code>@tetherto/wdk-wallet</code> it fails silently. <code>pnpm run check:single-wallet</code> in the demo guards against this.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Policy error name</strong></td>
+    <td>Detecting a denial depends on <code>error.name === 'PolicyViolationError'</code>. If it is renamed upstream, the authorizer breaks.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong><code>wdk-policies</code> status</strong></td>
+    <td>Tether's documentation marks <code>wdk-policies</code> as experimental and not production-ready. The native way inherits that status.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Runtimes</strong></td>
+    <td>Node <code>^22.21</code> or <code>&gt;=24.9</code>, because of <code>bare-module-lexer</code>. The native protocol smoke test runs on Node and Bare; the full HTTP client does not run on Bare yet. Mobile environments have not been tested.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Public RPC</strong></td>
+    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined.</td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Open decisions for Tether</strong></summary>
+
+<br>
+
+| # | Topic | Proposal |
+|---|---|---|
+| 1 | Names | `X402Protocol`, `authorizePayment(request)`, `getX402Protocol(label)` |
+| 2 | Building on the governed account | For `x402`, `_buildProtocol` always uses the governed account, even with global registration |
+| 3 | Policy error contract | Keep `PolicyViolationError` as a stable name, or expose a more robust way to detect it |
+| 4 | Types and packaging | `@tetherto/wdk-wallet` as an optional peer; only the `.d.ts` files of touched files are committed |
+| 5 | Publishing order | Order of publication of `wdk-wallet`, `wdk`, and `wdk-policies`, and updating the lockfiles |
+| 6 | Asset catalog | Add USD₮0 and the Plasma and Stable networks |
+| 7 | Policy coverage | Include x402 among the documented operations and review the `simulate` mirror |
+| 8 | Vulnerabilities in the `ws` ← `ethers` chain | They require a major version change from Tether |
+
+</details>
+
+## Pinned versions
+
+| Package | Version |
+|---|---|
+| `@x402/core` | `2.33.0` |
+| `@tetherto/wdk-wallet` (fork, optional peer) | `1.0.0-beta.28` |
+| `@tetherto/wdk` (fork) | `1.0.0-beta.24` |
+| `@tetherto/wdk-policies` (fork) | `1.0.0-beta.3` |
+| `@tetherto/wdk-wallet-evm` (npm) | `1.0.0-beta.29` |
+
+## Team
+
+<p>
+  Built by <strong>SpaceDev</strong>. Testnet and test wallets only (Base Sepolia). This is not an official Tether
+  package.
+</p>
