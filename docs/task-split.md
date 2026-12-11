@@ -11,7 +11,7 @@ Ya están aceptadas. Si alguna tiene que cambiar más adelante, se cambia `src/t
 | 1 | Alcance | Solo Etapa 1. Etapa 2 después. |
 | 2 | Lenguaje | JavaScript ESM + JSDoc, tipos generados con `tsc` (lo pide la spec para el paquete). La demo puede usar TypeScript. |
 | 3 | Gestor de paquetes | `pnpm` en el módulo y la demo, como el default de SpaceDev (cambio del 2026-12-11, antes era `npm`). Los forks de WDK siguen con `npm`. |
-| 4 | Repo de la demo | Repo aparte `wdk-x402-demo` (la spec lo define así). Consume el tarball de `npm pack`. |
+| 4 | Repo de la demo | Repo aparte `wdk-x402-demo` (la spec lo define así). Consume el tarball de `pnpm pack`. |
 | 5 | Formas de los datos | `amount` es `bigint`; `validAfter`/`validBefore` son `number` (segundos Unix); `nonce` es un string `0x` de 32 bytes. |
 | 6 | Cuenta WDK | Tipo mínimo `X402Account` (`getAddress`, `getTokenBalance`, `signTypedData`). A1 confirma que la wallet-EVM elegida expone `signTypedData` (la spec avisa que `2.0.0-rc.1` no lo exponía). |
 | 7 | Dónde se crea el autorizador | Dentro de `createX402Client`. En Etapa 2 se reemplaza por el protocolo nativo sin cambiar la interfaz HTTP. |
@@ -563,15 +563,15 @@ Es una tarea de prudencia: un timeout, un error de RPC o la hora local **no alca
 
 **Descripción.** Hace lo mismo que `manual.ts`, pero en pocas líneas: crea el cliente con una configuración declarativa (redes, reglas, presupuesto, almacén SQLite, eventos) y llama a `client.fetch`. Su valor es la comparación: se abren los dos archivos lado a lado y se ve cuánto código se ahorra el integrador.
 
-Además prueba algo importante: que el paquete se instala como lo haría un tercero. Se genera el tarball con `npm pack`, se instala en `wdk-x402-demo` y se corre **sin** acceder al código fuente del módulo. Si faltan cosas en `exports` o en los tipos generados, se descubre acá.
+Además prueba algo importante: que el paquete se instala como lo haría un tercero. Se genera el tarball con `pnpm pack`, se instala en `wdk-x402-demo` y se corre **sin** acceder al código fuente del módulo. Si faltan cosas en `exports` o en los tipos generados, se descubre acá.
 
 **Pasos sugeridos.**
-1. Generar el tarball con `npm pack` e instalarlo en el repo demo.
+1. Generar el tarball con `pnpm pack` e instalarlo en el repo demo.
 2. Escribir la configuración declarativa con el almacén SQLite (A4).
 3. Correr los tres intentos del caso base.
 4. Imprimir el resultado en el mismo formato que `manual.ts`.
 
-**Entra.** `wdk-x402-demo/clients/with-module.ts` con `createX402Client` y la configuración declarativa. Instalar el módulo desde el tarball de `npm pack`.
+**Entra.** `wdk-x402-demo/clients/with-module.ts` con `createX402Client` y la configuración declarativa. Instalar el módulo desde el tarball de `pnpm pack`.
 **No entra.** Reimplementar pasos del flujo.
 
 **Criterios de aceptación**
@@ -596,14 +596,14 @@ Los casos controlados (red secundaria, llamadas simultáneas, respuesta perdida)
 - [ ] **Oferta y firma inválidas:** origen, destinatario, token, tope, vigencia, esquema y mensaje distinto rechazan **antes de firmar**; una redirección no reenvía la autorización.
 - [ ] **Concurrencia e IDs:** dos compras compiten por el último importe en SQLite (una reserva); dos llamadas con el mismo ID dan a lo sumo una firma; otro recurso con el mismo ID da conflicto.
 - [ ] **Recuperación:** pérdida de respuesta + reinicio; ramas confirmar, liberar al vencer y seguir pendiente sin evidencia; repetir no duplica.
-- [ ] **Consumo del paquete:** tarball de `npm pack` instalado en el repo demo, README y variables de ejemplo.
+- [ ] **Consumo del paquete:** tarball de `pnpm pack` instalado en el repo demo, README y variables de ejemplo.
 - [ ] El README distingue qué resultados salieron de testnet y cuáles de un entorno controlado.
 
 ---
 
 ## 9. Definition of Done (todas las tareas)
 
-- [ ] `npm run lint`, `npm test` y `npm run build:types` pasan.
+- [ ] `pnpm run lint`, `pnpm test` y `pnpm run build:types` pasan.
 - [ ] Cumple todos los criterios de aceptación de la tarea, cada uno con una prueba o un comando.
 - [ ] La firma del contrato no cambió; si cambió, se avisó y se actualizó `src/types.js`.
 - [ ] Sin secretos ni claves en el código; configuración por variables de entorno.
