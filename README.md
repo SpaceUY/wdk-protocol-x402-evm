@@ -131,14 +131,14 @@
 
 <blockquote>
   The native way needs the three Tether forks (<code>wdk-wallet</code>, <code>wdk</code>,
-  <code>wdk-policies</code>). They are not published yet, so they are installed from <code>pnpm pack</code>
-  tarballs: <code>wdk-x402-demo</code> does it with <code>pnpm run install:forks</code>. The standalone way needs none
+  <code>wdk-policies</code>). They are not published yet, so they are installed from <code>npm pack</code>
+  tarballs: <code>wdk-x402-demo</code> does it with <code>npm run install:forks</code>. The standalone way needs none
   of them.
 </blockquote>
 
 ### Standalone
 
-The module is not on the npm registry: install it from the tarball of `pnpm pack`, as `wdk-x402-demo` does with `pnpm run install:module`. The demo client `with-module.ts` uses this same configuration:
+The module is not on the npm registry: install it from the tarball of `npm pack`, as `wdk-x402-demo` does with `npm run install:module`. The demo client `with-module.ts` uses this same configuration:
 
 ```js
 import { ASSET_CATALOG, createMemorySpendStore, createRpcChainView, createX402Client } from 'wdk-protocol-x402-evm'
@@ -470,10 +470,10 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 </table>
 
 ```bash
-pnpm install --frozen-lockfile
-pnpm test              # Jest (ESM)
-pnpm run lint          # standard
-pnpm run build:types   # regenerates types/ with tsc
+npm ci
+npm test              # Jest (ESM)
+npm run lint          # standard
+npm run build:types   # regenerates types/ with tsc
 ```
 
 ## Limitations
@@ -489,11 +489,11 @@ pnpm run build:types   # regenerates types/ with tsc
   </tr>
   <tr>
     <td valign="top"><strong>Forks not published</strong></td>
-    <td>The native way installs them from tarballs. The lockfile of <code>wdk</code> and <code>wdk-policies</code> points to the registry's <code>wdk-wallet</code>, which has no <code>X402Protocol</code>: until they are published, <code>pnpm install --frozen-lockfile</code> and <code>pnpm test</code> in those forks pass only after installing the tarballs first.</td>
+    <td>The native way installs them from tarballs. The lockfile of <code>wdk</code> and <code>wdk-policies</code> points to the registry's <code>wdk-wallet</code>, which has no <code>X402Protocol</code>: until they are published, <code>npm ci</code> and <code>npm test</code> in those forks pass only after installing the tarballs first.</td>
   </tr>
   <tr>
     <td valign="top"><strong>One wallet copy</strong></td>
-    <td>Core finds the base class with <code>instanceof</code>: with two copies of <code>@tetherto/wdk-wallet</code> it fails silently. <code>pnpm run check:single-wallet</code> in the demo guards against this.</td>
+    <td>Core finds the base class with <code>instanceof</code>: with two copies of <code>@tetherto/wdk-wallet</code> it fails silently. <code>npm run check:single-wallet</code> in the demo guards against this.</td>
   </tr>
   <tr>
     <td valign="top"><strong>Policy error name</strong></td>

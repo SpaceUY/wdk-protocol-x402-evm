@@ -19,7 +19,6 @@ Ya están aceptadas. Si alguna tiene que cambiar, se cambia primero el contrato 
 | 9 | Versiones | `@tetherto/wdk` `1.0.0-beta.24` y `@tetherto/wdk-wallet` `1.0.0-beta.28` (forks), `@tetherto/wdk-policies` `1.0.0-beta.3` (fork), `@tetherto/wdk-wallet-evm` `1.0.0-beta.29` (de npm, sin fork). `docs/compat.md` validó `policies` en `beta.2`: C2 repite la prueba con `beta.3`. |
 | 10 | Forks | Bajo `ValentinaVelazquezSpace`, con `upstream` apuntando a Tether. Cada tarea va en su rama `feature/<ID>-<slug>` y su PR hacia `main` del fork. El PR a Tether se abre al final, acordado con ellos. |
 | 11 | Alcance | Fuera: POST, `upfront`, `escrow`, dispositivos móviles, USD₮0, plantilla `create-wdk-module`, reconciliación automática al arrancar y cola durable de auditoría. |
-| 12 | Gestor de paquetes | El módulo y la demo usan `pnpm` (decisión 3 de `task-split.md`). Los forks (C1, C2 y sus verificaciones) siguen con `npm`, igual que sus repos upstream: los comandos de esas tareas no cambian. |
 
 ## 2. Cómo trabajamos en paralelo
 
@@ -177,13 +176,13 @@ Con eso, `authorizePayment` ya se gobierna por nombre. La policy ve el request c
 
 **Objetivo.** Instalar los tres forks y el módulo juntos, desde tarballs, con **una sola copia** de `@tetherto/wdk-wallet`, y comprobar que corren en Node y en Bare de escritorio.
 
-**Descripción.** Core reconoce la clase base con `instanceof`. Si el módulo, Core y `wdk-wallet-evm` resuelven dos copias distintas de `@tetherto/wdk-wallet`, `instanceof` falla sin avisar y el protocolo no se encuentra. Esta tarea lo prueba como lo instalaría un tercero: se arma el tarball de cada fork con `pnpm pack`, se instalan en la demo y se fuerza una sola copia con un override.
+**Descripción.** Core reconoce la clase base con `instanceof`. Si el módulo, Core y `wdk-wallet-evm` resuelven dos copias distintas de `@tetherto/wdk-wallet`, `instanceof` falla sin avisar y el protocolo no se encuentra. Esta tarea lo prueba como lo instalaría un tercero: se arma el tarball de cada fork con `npm pack`, se instalan en la demo y se fuerza una sola copia con `overrides`.
 
 La spec reporta diferencias entre Node y Bare en tipos y metadata (SP8b, SP11) y una prueba de Bare acotada. Por eso hay un humo mínimo en cada runtime. Lo que más importa en Bare es que `structuredClone` copie un request con `bigint`, porque `wdk-policies` lo usa en cada llamada.
 
 **Pasos sugeridos.**
-1. Escribir `wdk-x402-demo/scripts/install-forks.js`, con el mismo estilo que `install-module.js`: `pnpm pack` de los tres forks a `.pack/`, `pnpm add` de los tarballs sin guardarlos (pnpm no tiene `--no-save`: el script restaura `package.json`, el lockfile y `pnpm-workspace.yaml` al terminar) y un override de `@tetherto/wdk-wallet` mientras instala (pnpm no une el pedido del registro de `wdk-wallet-evm` con el tarball del fork). Si D2 ya lo escribió, revisarlo y completarlo.
-2. Escribir `scripts/check-single-wallet.js`: recorre `node_modules` siguiendo los enlaces (sirve con la disposición de pnpm y la de npm) y falla si alcanza más de una copia real de `@tetherto/wdk-wallet`. Los restos que nada alcanza no cuentan.
+1. Escribir `wdk-x402-demo/scripts/install-forks.js`, con el mismo estilo que `install-module.js`: `npm pack` de los tres forks a `.pack/`, `npm install --no-save` de los tarballs y `overrides` para `@tetherto/wdk-wallet`. Si D2 ya lo escribió, revisarlo y completarlo.
+2. Escribir `scripts/check-single-wallet.js`: corre `npm ls @tetherto/wdk-wallet --all --json` y falla si hay más de una instalación.
 3. Correr `npm ci`, `npm run lint`, `npm test` y `npm run build:types` en cada fork limpio.
 4. Humo en Node (22.21 o superior y 24): registrar una subclase de `X402Protocol` desde `@tetherto/wdk-wallet/protocols` con `wdk.registerProtocol`, pedirla con `getX402Protocol`, y llamar `authorizePayment` permitido y denegado.
 5. El mismo humo en Bare de escritorio, más `structuredClone` de un request con `bigint`. Documentar cómo se corre.
@@ -192,12 +191,12 @@ La spec reporta diferencias entre Node y Bare en tipos y metadata (SP8b, SP11) y
 **Entra.** Script de instalación de forks, chequeo de copia única, matriz Node/Bare, `docs/compat.md`.
 **No entra.** Cambiar código de los forks (si algo falla, se vuelve a C1 o C2). Pruebas en móviles.
 
-**Contrato que expone.** `pnpm run install:forks` y `pnpm run check:single-wallet` en la demo. Los usa J2.
+**Contrato que expone.** `npm run install:forks` y `npm run check:single-wallet` en la demo. Los usa J2.
 **Contrato que consume.** Los tarballs de C1 y C2; `X402ProtocolEvm` (D1) si ya está.
 
 **Criterios de aceptación**
-- [ ] `pnpm run install:forks` instala los tres forks desde tarballs y **no modifica** el `package.json` de los forks ni deja rutas de esta máquina en el de la demo.
-- [ ] `pnpm run check:single-wallet` pasa con una sola instalación de `@tetherto/wdk-wallet`, y **falla** si se fuerza una segunda.
+- [ ] `npm run install:forks` instala los tres forks desde tarballs y **no modifica** el `package.json` de los forks ni deja rutas de esta máquina en el de la demo.
+- [ ] `npm run check:single-wallet` pasa con una sola instalación de `@tetherto/wdk-wallet`, y **falla** si se fuerza una segunda.
 - [ ] Con los tarballs instalados, `getX402Protocol` devuelve la subclase registrada (prueba `instanceof` en vivo).
 - [ ] `npm ci`, `npm run lint`, `npm test` y `npm run build:types` pasan en los tres forks.
 - [ ] El humo pasa en Node 22.21 o superior y en Node 24: flujo permitido y rechazo de policy con **0 firmas**.
@@ -205,7 +204,7 @@ La spec reporta diferencias entre Node y Bare en tipos y metadata (SP8b, SP11) y
 - [ ] `docs/compat.md` lista los commits de los forks, `wdk-wallet-evm` `1.0.0-beta.29`, Node y Bare.
 
 **Pruebas requeridas.** Los dos scripts anteriores y un humo en `wdk-x402-demo/controlled-cases/native-smoke.js`.
-**Entregables.** `scripts/install-forks.js`, `scripts/check-single-wallet.js`, `controlled-cases/native-smoke.js`, scripts en `package.json` de la demo, `docs/compat.md`.
+**Entregables.** `scripts/install-forks.js`, `scripts/check-single-wallet.js`, `controlled-cases/native-smoke.js`, scripts npm en `package.json` de la demo, `docs/compat.md`.
 **Riesgos.** `bare-module-lexer` pide Node `^22.21` y A1 usó `22.13`. `wdk-wallet-evm` `beta.29` depende de `wdk-wallet` `beta.28`: hay que confirmar que `overrides` lo respeta.
 
 ---
@@ -240,7 +239,7 @@ Dueño de: protocolo nativo del módulo, autorizador nativo, demo nativa y casos
 4. Agregar la entrada `./native` a `exports` de `package.json`, `@tetherto/wdk-wallet` como `peerDependency` y `devDependency` con versión exacta (`1.0.0-beta.28`), y `src/native` a `files`.
 5. Cuando C1 esté listo, reemplazar el fake por la clase real sin cambiar la firma.
 6. Probar el cliente completo con el autorizador nativo y fakes: dos pagos y el tercero bloqueado.
-7. `pnpm run lint`, `pnpm test`, `pnpm run build:types`, `pnpm pack --dry-run`.
+7. `npm run lint`, `npm test`, `npm run build:types`, `npm pack --dry-run`.
 
 **Entra.** `X402ProtocolEvm`, `createNativeAuthorizer`, entrada `./native`, dependencia de pares, tests, tipos, sección en el README.
 **No entra.** Cambiar `createX402Client` o `createAuthorizer`. Registrar el protocolo en Core (D2). Policies reales (D3).
@@ -259,8 +258,8 @@ Dueño de: protocolo nativo del módulo, autorizador nativo, demo nativa y casos
 - [ ] Un error inesperado que no es de policy se relanza (el cliente deja el pago `pending`).
 - [ ] Sin policies, los límites del módulo siguen activos: `ORIGIN_NOT_ALLOWED` y `DAILY_BUDGET_EXCEEDED` con **0 firmas**.
 - [ ] `createX402Client` con `authorizer: createNativeAuthorizer(...)` y fakes: dos `settled` y el tercero `rejected`, con la misma firma de `client.fetch`.
-- [ ] `import { createX402Client } from 'wdk-protocol-x402-evm'` funciona sin `@tetherto/wdk-wallet` instalado (prueba con el tarball de `pnpm pack` en una carpeta vacía).
-- [ ] Los 249 tests existentes pasan. `pnpm pack --dry-run` incluye `src/native`.
+- [ ] `import { createX402Client } from 'wdk-protocol-x402-evm'` funciona sin `@tetherto/wdk-wallet` instalado (prueba con el tarball de `npm pack` en una carpeta vacía).
+- [ ] Los 249 tests existentes pasan. `npm pack --dry-run` incluye `src/native`.
 
 **Pruebas requeridas.** `tests/x402-protocol-evm.test.js` y `tests/native-authorizer.test.js`, más un caso en `tests/client.test.js`.
 **Entregables.** `src/native/x402-protocol-evm.js`, `src/native/create-native-authorizer.js`, `native.js` (entrada del subpath), `package.json`, `tests/fakes/fake-x402-protocol-base.js`, tipos, README.
@@ -283,12 +282,12 @@ Dueño de: protocolo nativo del módulo, autorizador nativo, demo nativa y casos
 La semilla viene de una variable de entorno y nunca va en el código ni en los ejemplos. Una cuenta nueva tiene una dirección nueva: el script imprime la dirección para fondearla con USDC de Base Sepolia.
 
 **Pasos sugeridos.**
-1. Escribir `scripts/install-forks.js`, con el mismo estilo que `scripts/install-module.js` (tarball a `.pack/`, `pnpm pack`, `pnpm add` sin guardar y un override de `@tetherto/wdk-wallet` mientras instala). C3 lo revisa y lo completa.
+1. Escribir `scripts/install-forks.js`, con el mismo estilo que `scripts/install-module.js` (tarball a `.pack/`, `npm install --no-save`, `overrides` para `@tetherto/wdk-wallet`). C3 lo revisa y lo completa.
 2. Agregar `.env.example` con `BUYER_SEED_PHRASE` vacío, sin valores reales.
 3. Escribir `clients/with-wdk-native.ts`: `WDK`, `registerWallet`, `getAccount`, `account.registerProtocol('x402', X402ProtocolEvm, config)`, `createNativeAuthorizer`, `createX402Client`.
 4. Verificar que `wdk.getAccount` devuelve la **misma** cuenta ya decorada en cada llamada: el cliente la pide más de una vez y el registro por cuenta no debe perderse. Si Core no la cachea, avisar a Dev 1 (C1).
 5. Tres intentos con el mismo formato de salida, `budgetId` propio (`native`) y almacén `data/native.sqlite`.
-6. README: cómo instalar los forks, cómo correr y cómo fondear. `pnpm run typecheck`.
+6. README: cómo instalar los forks, cómo correr y cómo fondear. `npm run typecheck`.
 
 **Entra.** `clients/with-wdk-native.ts`, `scripts/install-forks.js`, README y variables de ejemplo.
 **No entra.** Policies reales (D3). Cambiar `manual.ts` o `with-module.ts`. Pruebas de Bare (C3).
@@ -296,13 +295,13 @@ La semilla viene de una variable de entorno y nunca va en el código ni en los e
 **Contrato que consume.** `X402ProtocolEvm` y `createNativeAuthorizer` (D1), `getX402Protocol` de Core (C1), el SQLite de la Etapa 1 y `GET /report`.
 
 **Criterios de aceptación**
-- [ ] `pnpm run install:forks` instala los forks y el módulo desde tarballs y corre sin acceder al código fuente de ninguno.
+- [ ] `npm run install:forks` instala los forks y el módulo desde tarballs y corre sin acceder al código fuente de ninguno.
 - [ ] `node --env-file=.env clients/with-wdk-native.ts`, con precio 0,02 y tope 0,05: dos pagos con IDs distintos y el tercero bloqueado antes de firmar. Contra el vendedor simulado queda verificado por prueba automática; contra Base Sepolia, por hash.
 - [ ] Imprime `attempt <n> | <paymentId> | <status> | <detail>` y `signatures: <n>`, igual que `with-module.ts`.
 - [ ] Usa un `budgetId` propio, independiente del de `manual.ts` y `with-module.ts`.
 - [ ] La cuenta es una cuenta WDK real obtenida con `wdk.getAccount`, no una cuenta de `viem`.
 - [ ] `BUYER_SEED_PHRASE` solo se lee del entorno. `grep` de la semilla, claves y firmas en el código y en la salida: 0 resultados.
-- [ ] `pnpm run typecheck` y `pnpm run lint` pasan.
+- [ ] `npm run typecheck` y `npm run lint` pasan.
 
 **Pruebas requeridas.** `clients/with-wdk-native.test.js`, con el vendedor simulado y un RPC falso, igual que `with-module.test.js`.
 **Entregables.** `clients/with-wdk-native.ts`, `clients/with-wdk-native.test.js`, `scripts/install-forks.js`, `package.json`, `.env.example`, README.
@@ -334,7 +333,7 @@ Los casos:
 1. Armar un helper `controlled-cases/native/setup.js` con Core, la cuenta, el contador de firmas, el almacén SQLite temporal y el vendedor simulado.
 2. Escribir cada caso como un test en `controlled-cases/native/`.
 3. Verificar en cada caso de rechazo las tres cosas: firmas, filas del almacén y peticiones al vendedor.
-4. README: qué prueba cada caso y cómo correrlos (`pnpm run test:native`).
+4. README: qué prueba cada caso y cómo correrlos (`npm run test:native`).
 
 **Entra.** Los seis casos con sus pruebas y el helper.
 **No entra.** Cambiar el código de los forks o del módulo (si falla, se vuelve a C1, C2 o D1). Pruebas en Base Sepolia (J2).
@@ -350,7 +349,7 @@ Los casos:
 - [ ] **Default-deny:** una policy sin regla `authorizePayment` rechaza con `POLICY_DENIED` y la causa lleva `code: 'NO_APPLICABLE_RULE'`.
 - [ ] **No registrado:** `rejected` con `PROTOCOL_UNAVAILABLE`, **0 reservas y 0 firmas**.
 - [ ] El contador de firmas cuenta por debajo de las policies (en el caso permitido da 1; prueba de control).
-- [ ] `pnpm run test:native`, `pnpm run lint` y `pnpm run typecheck` pasan.
+- [ ] `npm run test:native`, `npm run lint` y `npm run typecheck` pasan.
 
 **Pruebas requeridas.** `controlled-cases/native/*.test.js`.
 **Entregables.** `controlled-cases/native/`, script `test:native`, README.
