@@ -10,7 +10,7 @@ Ya están aceptadas. Si alguna tiene que cambiar más adelante, se cambia `src/t
 |---|---|---|
 | 1 | Alcance | Solo Etapa 1. Etapa 2 después. |
 | 2 | Lenguaje | JavaScript ESM + JSDoc, tipos generados con `tsc` (lo pide la spec para el paquete). La demo puede usar TypeScript. |
-| 3 | Gestor de paquetes | `npm`, igual que los forks de WDK y que `npm pack` de la spec. Difiere del default `pnpm` de SpaceDev. |
+| 3 | Gestor de paquetes | `pnpm` en el módulo y la demo, como el default de SpaceDev (cambio del 2026-12-11, antes era `npm`). Los forks de WDK siguen con `npm`. |
 | 4 | Repo de la demo | Repo aparte `wdk-x402-demo` (la spec lo define así). Consume el tarball de `npm pack`. |
 | 5 | Formas de los datos | `amount` es `bigint`; `validAfter`/`validBefore` son `number` (segundos Unix); `nonce` es un string `0x` de 32 bytes. |
 | 6 | Cuenta WDK | Tipo mínimo `X402Account` (`getAddress`, `getTokenBalance`, `signTypedData`). A1 confirma que la wallet-EVM elegida expone `signTypedData` (la spec avisa que `2.0.0-rc.1` no lo exponía). |
