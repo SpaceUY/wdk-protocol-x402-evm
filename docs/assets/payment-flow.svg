@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-labelledby="payment-flow-title payment-flow-desc">
+  <title id="payment-flow-title">A successful x402 payment: reserve before signing, sign once</title>
+  <desc id="payment-flow-desc">Sequence: the app calls fetch with a paymentId; the client checks the store for (budgetId, paymentId), sends GET, gets 402 with payment options, picks a network with free balance and asks the authorizer. The authorizer reserves in the store (checking limits) and asks the account to sign once. The client retries with PAYMENT-SIGNATURE, the seller has the facilitator verify and settle, answers 200 with a receipt, and the client confirms the evidence.</desc>
+  <defs>
+    <filter id="glow" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="1.8" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#8B949E"/></marker>
+    <marker id="arA" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#FF4D00"/></marker>
+    <marker id="arR" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#E5484D"/></marker>
+    <marker id="arG" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#00A847"/></marker>
+    <marker id="arF" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#9747FF"/></marker>
+    <style>
+      text { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .ttl   { fill: #FF4D00; font-size: 14px; font-weight: 700; }
+      .lbl   { fill: #8B949E; font-size: 9px; letter-spacing: 1.2px; }
+      .flbl  { fill: #9747FF; font-size: 9px; letter-spacing: 1.2px; font-weight: 700; }
+      .txt   { fill: #7A756C; font-size: 11px; }
+      .sm    { fill: #8B949E; font-size: 10px; }
+      .code  { fill: #7A756C; font-size: 10.5px; }
+      .ora   { fill: #E64500; font-size: 11px; font-weight: 700; }
+      .ora12 { fill: #E64500; font-size: 12px; font-weight: 700; }
+      .grn   { fill: #00A847; font-size: 11px; font-weight: 700; }
+      .red   { fill: #E5484D; font-size: 11px; font-weight: 700; }
+      .frk   { fill: #9747FF; font-size: 12px; font-weight: 700; }
+      .big   { fill: #FF4D00; font-size: 44px; font-weight: 700; }
+      .box   { fill: none; stroke: #8B949E; stroke-width: 1.2; }
+      .abox  { fill: #FF4D00; fill-opacity: 0.06; stroke: #FF4D00; stroke-width: 1.4; }
+      .rbox  { fill: #E5484D; fill-opacity: 0.06; stroke: #E5484D; stroke-width: 1.2; }
+      .gbox  { fill: #00A847; fill-opacity: 0.06; stroke: #00A847; stroke-width: 1.2; }
+      .fbox  { fill: #9747FF; fill-opacity: 0.04; stroke: #9747FF; stroke-width: 1.2; stroke-dasharray: 4 4; }
+      .grp   { fill: none; stroke: #8B949E; stroke-width: 1; stroke-dasharray: 3 4; }
+      .ln    { fill: none; stroke: #8B949E; stroke-width: 1.2; }
+      .aln   { fill: none; stroke: #FF4D00; stroke-width: 1.4; }
+      .rln   { fill: none; stroke: #E5484D; stroke-width: 1.2; }
+      .gln   { fill: none; stroke: #00A847; stroke-width: 1.3; }
+      .fln   { fill: none; stroke: #9747FF; stroke-width: 1.2; }
+      .dash  { stroke-dasharray: 5 5; }
+      .life  { fill: none; stroke: #8B949E; stroke-width: 1; stroke-dasharray: 2 5; }
+    </style>
+  </defs>
+  <!-- Transparent background on purpose: reads on GitHub light and dark. -->
+  <rect x="6" y="44" width="88" height="30" rx="8" class="box"/>
+  <text x="50" y="64" class="txt" text-anchor="middle">App</text>
+  <path d="M50,74 L50,598" class="life"/>
+  <rect x="146" y="44" width="88" height="30" rx="8" class="box"/>
+  <text x="190" y="64" class="txt" text-anchor="middle">Client</text>
+  <path d="M190,74 L190,598" class="life"/>
+  <rect x="308" y="44" width="88" height="30" rx="8" class="box"/>
+  <text x="352" y="64" class="txt" text-anchor="middle">Seller</text>
+  <path d="M352,74 L352,598" class="life"/>
+  <rect x="438" y="44" width="88" height="30" rx="8" class="abox"/>
+  <text x="482" y="64" class="txt" text-anchor="middle">Authorizer</text>
+  <path d="M482,74 L482,598" class="life"/>
+  <rect x="560" y="44" width="88" height="30" rx="8" class="abox"/>
+  <text x="604" y="64" class="txt" text-anchor="middle">Store</text>
+  <path d="M604,74 L604,598" class="life"/>
+  <rect x="680" y="44" width="88" height="30" rx="8" class="abox"/>
+  <text x="724" y="64" class="txt" text-anchor="middle">Account</text>
+  <path d="M724,74 L724,598" class="life"/>
+  <rect x="802" y="44" width="88" height="30" rx="8" class="box"/>
+  <text x="846" y="64" class="txt" text-anchor="middle">Facilitator</text>
+  <path d="M846,74 L846,598" class="life"/>
+  <rect x="420" y="270" width="350" height="106" rx="6" fill="#FF4D00" fill-opacity="0.07"/>
+  <path d="M53,100 L186,100" class="ln" marker-end="url(#ar)"/>
+  <text x="120" y="94" class="sm" text-anchor="middle">fetch(url, paymentId)</text>
+  <path d="M193,131 L600,131" class="ln" marker-end="url(#ar)"/>
+  <text x="397" y="125" class="sm" text-anchor="middle">does (budgetId, paymentId) exist?</text>
+  <path d="M193,162 L348,162" class="ln" marker-end="url(#ar)"/>
+  <text x="271" y="156" class="sm" text-anchor="middle">GET</text>
+  <path d="M349,193 L194,193" class="ln dash" marker-end="url(#ar)"/>
+  <text x="271" y="187" class="sm" text-anchor="middle">402 with payment options</text>
+  <path d="M193,216 L216,216 L216,234 L195,234" class="ln" marker-end="url(#ar)"/>
+  <text x="222" y="222" class="sm">filter, pick network</text>
+  <text x="222" y="235" class="sm">with free balance</text>
+  <path d="M193,260 L478,260" class="ln" marker-end="url(#ar)"/>
+  <text x="336" y="254" class="sm" text-anchor="middle">authorize(intent, typedData)</text>
+  <path d="M485,291 L600,291" class="aln" marker-end="url(#arA)"/>
+  <text x="543" y="285" class="ora" text-anchor="middle">reservePending</text>
+  <text x="543" y="304" class="sm" text-anchor="middle">checks limits</text>
+  <path d="M485,334 L720,334" class="aln" marker-end="url(#arA)"/>
+  <text x="603" y="328" class="ora" text-anchor="middle">signTypedData (once)</text>
+  <path d="M721,365 L486,365" class="ln dash" marker-end="url(#ar)"/>
+  <text x="603" y="359" class="sm" text-anchor="middle">signature</text>
+  <path d="M479,396 L194,396" class="ln dash" marker-end="url(#ar)"/>
+  <text x="336" y="390" class="sm" text-anchor="middle">signed</text>
+  <path d="M193,427 L348,427" class="ln" marker-end="url(#ar)"/>
+  <text x="271" y="421" class="sm" text-anchor="middle">GET + PAYMENT-SIGNATURE</text>
+  <path d="M355,458 L842,458" class="ln" marker-end="url(#ar)"/>
+  <text x="599" y="452" class="sm" text-anchor="middle">verify and settle</text>
+  <path d="M349,489 L194,489" class="ln dash" marker-end="url(#ar)"/>
+  <text x="271" y="483" class="sm" text-anchor="middle">200 + receipt</text>
+  <path d="M193,520 L600,520" class="gln" marker-end="url(#arG)"/>
+  <text x="397" y="514" class="grn" text-anchor="middle">confirm(evidence)</text>
+  <path d="M187,551 L54,551" class="gln dash" marker-end="url(#arG)"/>
+  <text x="120" y="545" class="grn" text-anchor="middle">settled</text>
+  <text x="450" y="625" class="sm" text-anchor="middle">The reservation is persisted before the signature, and the account signs exactly once.</text>
+</svg>

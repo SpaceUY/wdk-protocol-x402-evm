@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 410" width="900" height="410" role="img" aria-labelledby="before-vs-after-title before-vs-after-desc">
+  <title id="before-vs-after-title">Tether's WDK today versus this proposal on the signing path</title>
+  <desc id="before-vs-after-desc">Today (SDK pattern): App, then @x402/fetch with a per-payment cap, then the EVM account signTypedData, then the signature. With this proposal (native): App client.fetch, native authorizer, getX402Protocol, policy 1 on authorizePayment, X402ProtocolEvm limits and reservation, policy 2 on signTypedData, EVM account, signature.</desc>
+  <defs>
+    <filter id="glow" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="1.8" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#8B949E"/></marker>
+    <marker id="arA" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#FF4D00"/></marker>
+    <marker id="arR" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#E5484D"/></marker>
+    <marker id="arG" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#00A847"/></marker>
+    <marker id="arF" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 Z" fill="#9747FF"/></marker>
+    <style>
+      text { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .ttl   { fill: #FF4D00; font-size: 14px; font-weight: 700; }
+      .lbl   { fill: #8B949E; font-size: 9px; letter-spacing: 1.2px; }
+      .flbl  { fill: #9747FF; font-size: 9px; letter-spacing: 1.2px; font-weight: 700; }
+      .txt   { fill: #7A756C; font-size: 11px; }
+      .sm    { fill: #8B949E; font-size: 10px; }
+      .code  { fill: #7A756C; font-size: 10.5px; }
+      .ora   { fill: #E64500; font-size: 11px; font-weight: 700; }
+      .ora12 { fill: #E64500; font-size: 12px; font-weight: 700; }
+      .grn   { fill: #00A847; font-size: 11px; font-weight: 700; }
+      .red   { fill: #E5484D; font-size: 11px; font-weight: 700; }
+      .frk   { fill: #9747FF; font-size: 12px; font-weight: 700; }
+      .big   { fill: #FF4D00; font-size: 44px; font-weight: 700; }
+      .box   { fill: none; stroke: #8B949E; stroke-width: 1.2; }
+      .abox  { fill: #FF4D00; fill-opacity: 0.06; stroke: #FF4D00; stroke-width: 1.4; }
+      .rbox  { fill: #E5484D; fill-opacity: 0.06; stroke: #E5484D; stroke-width: 1.2; }
+      .gbox  { fill: #00A847; fill-opacity: 0.06; stroke: #00A847; stroke-width: 1.2; }
+      .fbox  { fill: #9747FF; fill-opacity: 0.04; stroke: #9747FF; stroke-width: 1.2; stroke-dasharray: 4 4; }
+      .grp   { fill: none; stroke: #8B949E; stroke-width: 1; stroke-dasharray: 3 4; }
+      .ln    { fill: none; stroke: #8B949E; stroke-width: 1.2; }
+      .aln   { fill: none; stroke: #FF4D00; stroke-width: 1.4; }
+      .rln   { fill: none; stroke: #E5484D; stroke-width: 1.2; }
+      .gln   { fill: none; stroke: #00A847; stroke-width: 1.3; }
+      .fln   { fill: none; stroke: #9747FF; stroke-width: 1.2; }
+      .dash  { stroke-dasharray: 5 5; }
+      .life  { fill: none; stroke: #8B949E; stroke-width: 1; stroke-dasharray: 2 5; }
+    </style>
+  </defs>
+  <!-- Transparent background on purpose: reads on GitHub light and dark. -->
+  <text x="30" y="34" class="lbl">TETHER'S WDK TODAY · SDK PATTERN</text>
+  <rect x="30" y="50" width="180" height="56" rx="8" class="box"/>
+  <text x="120" y="83" class="txt" text-anchor="middle">App</text>
+  <path d="M210,78 L248,78" class="ln" marker-end="url(#ar)"/>
+  <rect x="250" y="50" width="180" height="56" rx="8" class="box"/>
+  <text x="340" y="73" class="txt" text-anchor="middle">@x402/fetch</text>
+  <text x="340" y="90" class="sm" text-anchor="middle">per-payment cap</text>
+  <path d="M430,78 L468,78" class="ln" marker-end="url(#ar)"/>
+  <rect x="470" y="50" width="180" height="56" rx="8" class="box"/>
+  <text x="560" y="73" class="txt" text-anchor="middle">EVM account</text>
+  <text x="560" y="90" class="sm" text-anchor="middle">signTypedData</text>
+  <path d="M650,78 L688,78" class="ln" marker-end="url(#ar)"/>
+  <rect x="690" y="50" width="180" height="56" rx="8" class="box"/>
+  <text x="780" y="83" class="txt" text-anchor="middle">Signature</text>
+  <text x="30" y="150" class="lbl">WITH THIS PROPOSAL · NATIVE</text>
+  <rect x="30" y="166" width="180" height="56" rx="8" class="box"/>
+  <text x="120" y="189" class="txt" text-anchor="middle">App</text>
+  <text x="120" y="206" class="sm" text-anchor="middle">client.fetch</text>
+  <path d="M210,194 L248,194" class="ln" marker-end="url(#ar)"/>
+  <rect x="250" y="166" width="180" height="56" rx="8" class="box"/>
+  <text x="340" y="199" class="txt" text-anchor="middle">Native authorizer</text>
+  <path d="M430,194 L468,194" class="ln" marker-end="url(#ar)"/>
+  <rect x="470" y="166" width="180" height="56" rx="8" class="box"/>
+  <text x="560" y="199" class="txt" text-anchor="middle">getX402Protocol</text>
+  <path d="M650,194 L688,194" class="aln" marker-end="url(#arA)"/>
+  <rect x="690" y="166" width="180" height="56" rx="8" class="abox"/>
+  <text x="780" y="189" class="ora" text-anchor="middle">POLICY 1</text>
+  <text x="780" y="206" class="txt" text-anchor="middle">authorizePayment</text>
+  <path d="M780,222 L780,244 L120,244 L120,262" class="aln" marker-end="url(#arA)"/>
+  <rect x="30" y="266" width="180" height="56" rx="8" class="box"/>
+  <text x="120" y="289" class="txt" text-anchor="middle">X402ProtocolEvm</text>
+  <text x="120" y="306" class="sm" text-anchor="middle">limits and reservation</text>
+  <path d="M210,294 L248,294" class="aln" marker-end="url(#arA)"/>
+  <rect x="250" y="266" width="180" height="56" rx="8" class="abox"/>
+  <text x="340" y="289" class="ora" text-anchor="middle">POLICY 2</text>
+  <text x="340" y="306" class="txt" text-anchor="middle">signTypedData</text>
+  <path d="M430,294 L468,294" class="aln" marker-end="url(#arA)"/>
+  <rect x="470" y="266" width="180" height="56" rx="8" class="box"/>
+  <text x="560" y="299" class="txt" text-anchor="middle">EVM account</text>
+  <path d="M650,294 L688,294" class="ln" marker-end="url(#ar)"/>
+  <rect x="690" y="266" width="180" height="56" rx="8" class="box"/>
+  <text x="780" y="299" class="txt" text-anchor="middle">Signature</text>
+  <text x="450" y="360" class="sm" text-anchor="middle">For x402, Core always builds the protocol on the governed account,</text>
+  <text x="450" y="376" class="sm" text-anchor="middle">so the signTypedData policy cannot be bypassed.</text>
+</svg>
