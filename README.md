@@ -180,7 +180,7 @@ The in-memory store does not survive a restart. A store that does a restart impl
 
 ### Native in WDK Core
 
-> **Not usable from npm alone.** This entry needs the three Tether forks (`wdk-wallet`, `wdk`, `wdk-policies`), which are not published yet. It ships in the package so the integration is ready for when they are; today, install the forks from `npm pack` tarballs as `wdk-x402-demo` does.
+> **Not usable from npm alone.** This entry needs the three Tether forks (`wdk-wallet`, `wdk`, `wdk-policies`), which are not published. We are waiting for Tether's approval to contribute those changes to their repositories. The entry ships in the package so the integration is ready for when they are; until then, install the forks from `npm pack` tarballs as `wdk-x402-demo` does.
 
 The main entry has no dependency on `@tetherto/wdk-wallet`. The native part lives in its own entry, `@space-uy/wdk-protocol-x402-evm/native`, and needs `@tetherto/wdk-wallet` installed (it is an optional peer dependency).
 

@@ -106,7 +106,7 @@ const networks = [{ network, getAccount: async () => account }]
 const client = createX402Client({ networks, assets, rules, budget, chain, authorizer: createNativeAuthorizer({ networks, label: 'x402' }) })
 ```
 
-> **Not usable from npm alone.** The native entry needs three Tether forks (`@tetherto/wdk-wallet`, `@tetherto/wdk`, `@tetherto/wdk-policies`) with small, additive changes that are not published yet. `@tetherto/wdk-wallet` is an optional peer dependency, and nothing outside `src/native/` imports it. The standalone entry above needs none of them.
+> **Not usable from npm alone.** The native entry needs small, additive changes to three Tether repositories (`@tetherto/wdk-wallet`, `@tetherto/wdk` and `@tetherto/wdk-policies`) that are not published. We are waiting for Tether's approval to contribute them to their repositories; until then they live in forks. `@tetherto/wdk-wallet` is an optional peer dependency, and nothing outside `src/native/` imports it. The standalone entry above needs none of them.
 
 ## Limitations
 
