@@ -1,7 +1,25 @@
 // Shared by more than one module.
 
+import { PaymentError } from './errors.js'
+
 // The validity of an authorization starts this many seconds in the past to absorb clock skew with the chain.
 // shortcut: fixed value; make it a config option if a deployment needs another one.
 export const CLOCK_SKEW_SECONDS = 10
 
 export const sameAddress = (/** @type {string} */ a, /** @type {string} */ b) => a.toLowerCase() === b.toLowerCase()
+
+/**
+ * A limit that is not a bigint compares as never exceeded and switches the cap off, so it fails at startup.
+ * @param {import('./types.js').Rules} rules
+ * @param {import('./types.js').BudgetConfig} budget
+ */
+export function assertLimits (rules, budget) {
+  for (const [name, limits] of [['rules.maxPerPayment', rules?.maxPerPayment], ['budget.dailyLimits', budget?.dailyLimits]]) {
+    if (limits === null || typeof limits !== 'object') throw new PaymentError('INVALID_CONFIG', `${name} must map each asset to a limit`)
+    for (const [asset, limit] of Object.entries(limits)) {
+      if (typeof limit !== 'bigint' || limit < 0n) {
+        throw new PaymentError('INVALID_CONFIG', `${name}.${asset} must be a bigint in minimal units, 0 or more`)
+      }
+    }
+  }
+}

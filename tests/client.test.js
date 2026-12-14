@@ -87,6 +87,27 @@ describe('the config', () => {
   test.each([[`${SELLER}/`], ['https://seller.example:443']])('refuses the allowed origin %p, which is not in the form of URL.origin', (origin) => {
     expect(() => setup({ rules: { allowedOrigins: [origin] } })).toThrow('is not an origin')
   })
+
+  test.each([
+    ['a maxPerPayment with decimals', { maxPerPayment: { USDC: '0.02' } }],
+    ['a maxPerPayment as number', { maxPerPayment: { USDC: 50_000 } }],
+    ['a negative maxPerPayment', { maxPerPayment: { USDC: -1n } }],
+    ['an empty dailyLimits', { dailyLimits: { USDC: '' } }],
+    ['a dailyLimits with decimals', { dailyLimits: { USDC: '0.02' } }]
+  ])('refuses %s when the client is created, with zero signatures', (_name, { maxPerPayment = { USDC: 50_000n }, dailyLimits = { USDC: 1_000_000n } }) => {
+    const account = createFakeAccount({ address: PAYER })
+    const create = () => createX402Client({
+      networks: [{ network: NETWORK, getAccount: async () => account }],
+      assets: ASSET_CATALOG,
+      rules: { allowedOrigins: [SELLER], allowedRecipients: [PAY_TO], maxPerPayment, maxValiditySeconds: 300 },
+      budget: { id: 'budget-1', dailyLimits, store: createMemorySpendStore() },
+      chain: {}
+    })
+
+    expect(create).toThrow(PaymentError)
+    expect(create).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }))
+    expect(account.state.signatures).toBe(0)
+  })
 })
 
 describe('free resources', () => {

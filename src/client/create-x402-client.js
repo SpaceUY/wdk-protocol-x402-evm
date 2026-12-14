@@ -1,7 +1,7 @@
 // Owner: Dev 2 (B4, B5). This is the public entry point of the package.
 
 import { createAuthorizer } from '../authorization/create-authorizer.js'
-import { CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
+import { assertLimits, CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 import { emitPaymentEvent } from '../events/emit-payment-event.js'
 import { selectFundedOption } from '../networks/select-funded-option.js'
@@ -90,6 +90,8 @@ async function fingerprintOf (target) {
 export function createX402Client (config) {
   const { networks, assets, rules, budget, onPaymentEvent, createCodec = createX402Codec, now = Date.now, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = config
   assertOrigins(rules.allowedOrigins)
+  // Also here: an injected authorizer does not check them, and the offer selection uses maxPerPayment.
+  assertLimits(rules, budget)
   const { store } = budget
   const doFetch = config.fetch ?? ((input, init) => globalThis.fetch(input, init))
   const authorizer = config.authorizer ?? createAuthorizer({ networks, assets, rules, budget })

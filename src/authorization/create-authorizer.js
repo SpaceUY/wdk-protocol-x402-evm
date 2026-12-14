@@ -1,6 +1,6 @@
 // Owner: Dev 1 (A3). Consumed by: client (Dev 2).
 
-import { CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
+import { assertLimits, CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').PaymentIntent} PaymentIntent */
@@ -172,6 +172,7 @@ async function infra (what, action) {
  * @returns {Authorizer}
  */
 export function createAuthorizer (config) {
+  assertLimits(config.rules, config.budget)
   const { networks, budget } = config
   const { store } = budget
 

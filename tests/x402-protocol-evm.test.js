@@ -8,12 +8,12 @@ import { createFakeAccount } from './fakes/fake-account.js'
 
 const KEY = { budgetId: 'b1', paymentId: 'p1' }
 
-function setup ({ account = createFakeAccount(), dailyLimits = { USDC: 50_000n } } = {}) {
+function setup ({ account = createFakeAccount(), rules = rulesOf(), dailyLimits = { USDC: 50_000n } } = {}) {
   const store = createMemorySpendStore()
   const protocol = new X402ProtocolEvm(account, {
     network: NETWORK,
     assets: ASSET_CATALOG,
-    rules: rulesOf(),
+    rules,
     budget: { id: 'b1', dailyLimits, store }
   })
   return { account, store, protocol }
@@ -24,6 +24,16 @@ describe('X402ProtocolEvm', () => {
     const { protocol, account } = setup()
     expect(protocol).toBeInstanceOf(X402Protocol)
     expect(protocol._account).toBe(account)
+  })
+
+  it.each([
+    ['a maxPerPayment with decimals', { rules: rulesOf({ maxPerPayment: { USDC: '0.02' } }) }],
+    ['a dailyLimits with decimals', { dailyLimits: { USDC: '0.02' } }]
+  ])('refuses %s when it is created, with zero signatures', (_name, options) => {
+    const account = createFakeAccount()
+
+    expect(() => setup({ account, ...options })).toThrow(expect.objectContaining({ name: 'PaymentError', code: 'INVALID_CONFIG' }))
+    expect(account.state.signatures).toBe(0)
   })
 
   it('has authorizePayment as its only public method', () => {
