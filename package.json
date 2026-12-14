@@ -1,7 +1,8 @@
 {
   "name": "@space-uy/wdk-protocol-x402-evm",
   "version": "0.1.0",
-  "description": "x402 buyer module for WDK: pay for APIs with a WDK wallet, within app-defined limits.",
+  "description": "Pay for APIs with a WDK wallet, inside limits you define. x402 buyer module for WDK: rules checked before signing, no double payments and recovery of uncertain payments.",
+  "keywords": ["x402", "wdk", "tether", "payments", "usdc", "eip-3009", "agents", "ai-agents"],
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -21,6 +22,9 @@
   ],
   "scripts": {
     "build:types": "tsc",
+    "publish:npm": "npm publish --ignore-scripts=false",
+    "prepack": "node scripts/npm-readme.js use",
+    "postpack": "node scripts/npm-readme.js restore",
     "lint": "standard",
     "lint:fix": "standard --fix",
     "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest"
