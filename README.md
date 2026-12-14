@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <sub>JavaScript ESM + JSDoc · <code>@x402/core</code> 2.33.0 · optional peer <code>@tetherto/wdk-wallet</code> 1.0.0-beta.28 · tested end to end with USDC on Base Sepolia</sub>
+  <sub>JavaScript ESM + JSDoc · <code>@x402/core</code> 2.33.0 · optional peer <code>@tetherto/wdk-wallet</code> 1.0.0-beta.28</sub>
 </p>
 
 <p align="center">
@@ -33,20 +33,30 @@
 ## What this is
 
 <p>
-  Some APIs charge a small price each time you use them.
-  <a href="https://github.com/x402-foundation/x402">x402</a> is a way to pay for that with a crypto wallet,
-  right inside the web request: the provider answers <code>402 Payment Required</code> with its payment options,
-  the client requests the resource again with a signed authorization (EIP-3009
-  <code>transferWithAuthorization</code>) in the <code>PAYMENT-SIGNATURE</code> header, and the provider's
-  facilitator verifies and settles on the blockchain.
+  More and more APIs charge per call, and <a href="https://github.com/x402-foundation/x402">x402</a> lets a wallet pay
+  for them inside the web request itself: the provider answers <code>402 Payment Required</code> with its price, the
+  client asks again with a signed payment, and the provider settles it on the blockchain. No accounts, no API keys, no
+  invoices.
 </p>
 
 <p>
-  <code>wdk-protocol-x402-evm</code> is the buyer side of that flow for apps and agents that use a
-  <a href="https://docs.wdk.tether.io/sdk/core-module/">WDK</a> wallet. It validates payment offers, enforces
-  spending limits, reserves budget before signing, and reconciles uncertain payments using on-chain evidence.
-  It can be used standalone or registered in WDK Core, where policies can govern both the payment intent and the
-  signature.
+  <code>wdk-protocol-x402-evm</code> is the buyer side for apps and agents that hold a
+  <a href="https://docs.wdk.tether.io/sdk/core-module/">WDK</a> wallet. Tether's WDK can already sign an x402
+  payment; this module adds what a wallet that pays on its own needs before it is allowed to:
+</p>
+
+<table>
+  <tr>
+    <td width="25%" valign="top"><strong>Limits</strong><br><br>Allowed origins and recipients, a cap per payment, a maximum validity and a daily budget, all checked before anything is signed.</td>
+    <td width="25%" valign="top"><strong>No double payments</strong><br><br>The budget is reserved first and the account signs once. A retry with the same <code>paymentId</code> recovers the result.</td>
+    <td width="25%" valign="top"><strong>Recovery</strong><br><br>If a response is lost, the payment stays <code>pending</code> and is closed later with on-chain evidence.</td>
+    <td width="25%" valign="top"><strong>WDK policies</strong><br><br>Registered in WDK Core, the payment is governed like a swap or a bridge: the intent and the signature.</td>
+  </tr>
+</table>
+
+<p>
+  Use it standalone with any account that signs EIP-712, or register it in WDK Core. The app calls the same
+  <code>client.fetch(url, { paymentId })</code> either way.
 </p>
 
 <p>
@@ -450,31 +460,14 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 
 ## Verification
 
-<table>
-  <tr>
-    <td><strong>Module tests</strong></td>
-    <td>10 suites, 276 tests</td>
-  </tr>
-  <tr>
-    <td><strong>Native, controlled</strong></td>
-    <td>In <code>wdk-x402-demo</code>: 3 suites, 8 tests with real Core, <code>wdk-policies</code>, an EVM account and SQLite. They cover the rejections above, default-deny, the unregistered protocol, and the no-policies mode.</td>
-  </tr>
-  <tr>
-    <td><strong>Base Sepolia</strong></td>
-    <td>On 2026-12-11, the three demo clients each settled two payments of 0.02 USDC with the public facilitator and blocked their third attempt with <code>DAILY_BUDGET_EXCEEDED</code>; a rerun with the same store produced zero new signatures. The <code>wdk-x402-demo</code> README lists the transaction hashes.</td>
-  </tr>
-  <tr>
-    <td><strong>Packaging and native runtime</strong></td>
-    <td>The three WDK forks and the module were installed from packed tarballs, with a single copy of <code>@tetherto/wdk-wallet</code> (1.0.0-beta.28). With the real <code>X402ProtocolEvm</code> on Node 22.23.5, Node 24.22.3, and Bare 1.39.0, an allowed payment signed once, and a signature denied by policy returned <code>POLICY_DENIED</code> with zero signatures and the reservation released.</td>
-  </tr>
-</table>
-
 ```bash
 npm ci
 npm test              # Jest (ESM)
 npm run lint          # standard
 npm run build:types   # regenerates types/ with tsc
 ```
+
+What was run, on which runtimes and against which network is in [docs/verification.md](docs/verification.md).
 
 ## Limitations
 
