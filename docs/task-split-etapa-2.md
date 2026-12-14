@@ -258,7 +258,7 @@ Dueño de: protocolo nativo del módulo, autorizador nativo, demo nativa y casos
 - [ ] Un error inesperado que no es de policy se relanza (el cliente deja el pago `pending`).
 - [ ] Sin policies, los límites del módulo siguen activos: `ORIGIN_NOT_ALLOWED` y `DAILY_BUDGET_EXCEEDED` con **0 firmas**.
 - [ ] `createX402Client` con `authorizer: createNativeAuthorizer(...)` y fakes: dos `settled` y el tercero `rejected`, con la misma firma de `client.fetch`.
-- [ ] `import { createX402Client } from 'wdk-protocol-x402-evm'` funciona sin `@tetherto/wdk-wallet` instalado (prueba con el tarball de `npm pack` en una carpeta vacía).
+- [ ] `import { createX402Client } from '@space-uy/wdk-protocol-x402-evm'` funciona sin `@tetherto/wdk-wallet` instalado (prueba con el tarball de `npm pack` en una carpeta vacía).
 - [ ] Los 249 tests existentes pasan. `npm pack --dry-run` incluye `src/native`.
 
 **Pruebas requeridas.** `tests/x402-protocol-evm.test.js` y `tests/native-authorizer.test.js`, más un caso en `tests/client.test.js`.

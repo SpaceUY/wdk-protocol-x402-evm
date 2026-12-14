@@ -86,7 +86,7 @@
 <p align="center">
   <img
     src="docs/assets/two-ways.svg"
-    alt="Standalone (wdk-protocol-x402-evm, no forks) versus native in WDK Core (wdk-protocol-x402-evm/native, needs the wdk-wallet, wdk and wdk-policies forks), both with client.fetch"
+    alt="Standalone (@space-uy/wdk-protocol-x402-evm, no forks) versus native in WDK Core (@space-uy/wdk-protocol-x402-evm/native, needs the wdk-wallet, wdk and wdk-policies forks), both with client.fetch"
     width="900"
   />
 </p>
@@ -99,8 +99,8 @@
   </tr>
   <tr>
     <td><strong>Entry point</strong></td>
-    <td><code>wdk-protocol-x402-evm</code></td>
-    <td><code>wdk-protocol-x402-evm/native</code></td>
+    <td><code>@space-uy/wdk-protocol-x402-evm</code></td>
+    <td><code>@space-uy/wdk-protocol-x402-evm/native</code></td>
   </tr>
   <tr>
     <td><strong>Needs the forks</strong></td>
@@ -148,10 +148,14 @@
 
 ### Standalone
 
-The module is not on the npm registry: install it from the tarball of `npm pack`, as `wdk-x402-demo` does with `npm run install:module`. The demo client `with-module.ts` uses this same configuration:
+```bash
+npm install @space-uy/wdk-protocol-x402-evm
+```
+
+The demo client `with-module.ts` uses this same configuration:
 
 ```js
-import { ASSET_CATALOG, createMemorySpendStore, createRpcChainView, createX402Client } from 'wdk-protocol-x402-evm'
+import { ASSET_CATALOG, createMemorySpendStore, createRpcChainView, createX402Client } from '@space-uy/wdk-protocol-x402-evm'
 
 const network = 'eip155:84532' // Base Sepolia
 
@@ -176,14 +180,16 @@ The in-memory store does not survive a restart. A store that does a restart impl
 
 ### Native in WDK Core
 
-The main entry has no dependency on `@tetherto/wdk-wallet`. The native part lives in its own entry, `wdk-protocol-x402-evm/native`, and needs `@tetherto/wdk-wallet` installed (it is an optional peer dependency).
+> **Not usable from npm alone.** This entry needs the three Tether forks (`wdk-wallet`, `wdk`, `wdk-policies`), which are not published yet. It ships in the package so the integration is ready for when they are; today, install the forks from `npm pack` tarballs as `wdk-x402-demo` does.
+
+The main entry has no dependency on `@tetherto/wdk-wallet`. The native part lives in its own entry, `@space-uy/wdk-protocol-x402-evm/native`, and needs `@tetherto/wdk-wallet` installed (it is an optional peer dependency).
 
 - `X402ProtocolEvm`: the protocol you register on a WDK account. Its only public method is `authorizePayment`. It runs the same checks as `createAuthorizer`, on the account Core gives it, so a policy on the account also governs `signTypedData`.
 - `createNativeAuthorizer({ networks, label })`: gives `createX402Client` an `authorizer` that asks the account for its protocol (`account.getX402Protocol(label)`). `client.fetch` does not change.
 
 ```js
-import { createX402Client } from 'wdk-protocol-x402-evm'
-import { X402ProtocolEvm, createNativeAuthorizer } from 'wdk-protocol-x402-evm/native'
+import { createX402Client } from '@space-uy/wdk-protocol-x402-evm'
+import { X402ProtocolEvm, createNativeAuthorizer } from '@space-uy/wdk-protocol-x402-evm/native'
 
 account.registerProtocol('x402', X402ProtocolEvm, { network, assets, rules, budget })
 
@@ -285,7 +291,7 @@ Five repositories make up the proposal. The first two are new; the other three a
   </tr>
   <tr>
     <td><strong><code>src/native/</code></strong></td>
-    <td>The WDK Core integration (<code>wdk-protocol-x402-evm/native</code>).</td>
+    <td>The WDK Core integration (<code>@space-uy/wdk-protocol-x402-evm/native</code>).</td>
   </tr>
   <tr>
     <td><strong><code>tests/</code></strong></td>

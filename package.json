@@ -1,8 +1,15 @@
 {
-  "name": "wdk-protocol-x402-evm",
-  "version": "0.0.0",
+  "name": "@space-uy/wdk-protocol-x402-evm",
+  "version": "0.1.0",
   "description": "x402 buyer module for WDK: pay for APIs with a WDK wallet, within app-defined limits.",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SpaceUY/wdk-protocol-x402-evm.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "main": "index.js",
   "type": "module",
   "types": "./types/index.d.ts",
