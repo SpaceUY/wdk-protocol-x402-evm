@@ -48,7 +48,7 @@
 <table>
   <tr>
     <td width="25%" valign="top"><strong>Limits</strong><br><br>Allowed origins and recipients, a cap per payment, a maximum validity and a daily budget, all checked before anything is signed.</td>
-    <td width="25%" valign="top"><strong>No double payments</strong><br><br>The budget is reserved first and the account signs once. A retry with the same <code>paymentId</code> recovers the result.</td>
+    <td width="25%" valign="top"><strong>One signature per payment</strong><br><br>The budget is reserved first and the account signs once per <code>paymentId</code>. A retry with the same <code>paymentId</code> and store recovers the result.</td>
     <td width="25%" valign="top"><strong>Recovery</strong><br><br>If a response is lost, the payment stays <code>pending</code> and is closed later with on-chain evidence.</td>
     <td width="25%" valign="top"><strong>WDK policies</strong><br><br>Registered in WDK Core, the payment is governed like a swap or a bridge: the intent and the signature.</td>
   </tr>
@@ -318,7 +318,9 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 <p>
   The client handles network, HTTP, and the attempt state. The authorizer validates, reserves, and requests the
   signature. The store keeps the budget, the reservations, and the result of each attempt. If something breaks
-  halfway, the module checks what really happened before trying to pay again, so nobody pays twice.
+  halfway, the attempt stays <code>pending</code>: the same <code>paymentId</code> returns it instead of signing again,
+  and <code>payments.reconcile</code> checks the chain before closing it. This needs a store that survives the restart
+  and a retry with the same <code>paymentId</code>.
 </p>
 
 **What the app controls**
@@ -326,19 +328,20 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 - Which origins and recipients are allowed.
 - The max price per payment and the maximum validity of an authorization.
 - The max spending per day, per asset (UTC day).
+- Limits are `bigint` in minimum units, 0 or more. Any other value makes `createX402Client` and `X402ProtocolEvm` throw a `PaymentError` with `INVALID_CONFIG` when they are created.
 - The networks, the asset catalog and where payments are saved (the store).
 
 **What `client.fetch` returns**
 
 | Status | Meaning |
 | --- | --- |
-| `settled` | Paid, with settlement evidence (`txHash`). |
+| `settled` | From `client.fetch`: the seller's receipt reports success for the payment's network and payer, and `txHash` comes from it; the module does not look it up on chain. From `payments.reconcile`: the chain shows the authorization used and a matching transfer. |
 | `rejected` | Rejected before signing, with a `PaymentErrorCode`. |
 | `pending` | The money may have moved: reconcile it before paying again. |
 | `released` | The reservation was released, with the evidence that closed it. |
-| `free` | The resource needed no payment. |
+| `free` | The first answer was not a `402`, whatever its status (an error such as `500` included). Nothing was signed. |
 
-`PaymentErrorCode`: `POLICY_DENIED`, `ORIGIN_NOT_ALLOWED`, `RECIPIENT_NOT_ALLOWED`, `AMOUNT_ABOVE_LIMIT`, `DAILY_BUDGET_EXCEEDED`, `UNSUPPORTED_SCHEME`, `UNSUPPORTED_ASSET`, `AUTHORIZATION_TOO_LONG`, `NO_FUNDED_NETWORK`, `INTENT_MISMATCH`, `PAYMENT_ID_CONFLICT`, `PROTOCOL_UNAVAILABLE`.
+`PaymentErrorCode`: `POLICY_DENIED`, `ORIGIN_NOT_ALLOWED`, `RECIPIENT_NOT_ALLOWED`, `AMOUNT_ABOVE_LIMIT`, `DAILY_BUDGET_EXCEEDED`, `UNSUPPORTED_SCHEME`, `UNSUPPORTED_ASSET`, `AUTHORIZATION_TOO_LONG`, `NO_FUNDED_NETWORK`, `INTENT_MISMATCH`, `PAYMENT_ID_CONFLICT`, `PROTOCOL_UNAVAILABLE`, and `INVALID_CONFIG` (thrown at creation, never returned as a result).
 
 ## Guarantees
 
@@ -369,7 +372,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
   </tr>
   <tr>
     <td><strong>Idempotency</strong></td>
-    <td>Key <code>(budgetId, paymentId)</code> with a request fingerprint; the same <code>paymentId</code> recovers the state with no second charge, and conflicts are detected.</td>
+    <td>Key <code>(budgetId, paymentId)</code> with a request fingerprint; the same <code>paymentId</code> recovers the state with no second signature while the store keeps it, and conflicts are detected.</td>
   </tr>
   <tr>
     <td><strong>Fail closed</strong></td>
@@ -393,7 +396,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 
 - `authorizePayment` is the **only** public method of `X402ProtocolEvm`; `wdk-policies` denies any other by default.
 - The governed account hides `_` members; the protocol does not use them.
-- Core builds the protocol on the governed account, so the `signTypedData` policy cannot be bypassed.
+- Core builds the protocol on the governed account, however it is registered, so both policies apply. The exception is one setup, described under [Limitations](#limitations).
 - With any policy in place, both operations need an explicit `ALLOW` rule: without one, `NO_APPLICABLE_RULE`.
 
 <blockquote>
@@ -431,7 +434,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 | Uncertain payment | The docs say to check the status before using the response body | Stays `pending` and is reconciled with on-chain evidence |
 | Network choice | The default client takes the first compatible option, not by balance | Picks the first one with free balance (balance minus reservations) |
 | Policies on the payment | The list of governable operations does not include x402. The x402 example uses the account directly | `authorizePayment` and `signTypedData` governed, with default-deny |
-| Globally registered protocol | The docs warn that these receive the raw account, and their nested calls bypass the policy | For `x402`, Core always builds on the governed account |
+| Globally registered protocol | The docs warn that these receive the raw account, and their nested calls bypass the policy | For `x402`, Core builds on the governed account, also with global registration (one exception under [Limitations](#limitations)) |
 | Tokens and networks | Recommends USD₮0 on Plasma and Stable | Configurable EVM networks and asset catalog. The default catalog contains USDC on Base Sepolia |
 
 <sub>Sources: <code>upstream/main</code> of <code>wdk</code> (1.0.0-beta.24, 2026-12-02), <code>wdk-wallet</code> (1.0.0-beta.28, 2026-12-02) and <code>wdk-policies</code> (1.0.0-beta.3, 2026-12-04), and the public pages <a href="https://docs.wdk.tether.io/ai/x402">x402</a> and <a href="https://docs.wdk.tether.io/sdk/core-module/guides/transaction-policies">Transaction Policies</a>, read on 2026-12-11. "Not documented" means it does not appear on those pages, not that it does not exist.</sub>
@@ -444,7 +447,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
     </td>
     <td width="33%" valign="top">
       <strong>State and recovery</strong><br><br>
-      Budget, reservations, and attempts persist; a crash does not cause a double payment.
+      Budget, reservations, and attempts persist in the store; with a durable store, a crash leaves the attempt <code>pending</code> instead of signing it again.
     </td>
     <td width="33%" valign="top">
       <strong>Integration with policies</strong><br><br>
@@ -460,7 +463,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 | An agent consuming a paid API with a cap | Per-payment cap and daily budget; the third attempt is blocked before signing | Standalone or native |
 | An origin allowed by the app but vetoed by corporate policy | A policy on `authorizePayment` denies it with 0 reservations and 0 signatures | Native |
 | Control the exact content of what is signed | A policy on `signTypedData` allows or denies the EIP-712 message and the reservation is released | Native |
-| Process crash or lost response | The same `paymentId` recovers the state and reconciles, with no second charge | Both |
+| Process crash or lost response | The same `paymentId` recovers the state and reconciles, with no second signature, if the store survives the restart | Both |
 | Several networks configured | Picks the first with free balance; if all are exhausted, an error with no signature | Both |
 | One budget per scope | A dedicated `budgetId` per client or per agent | Both |
 
@@ -487,6 +490,22 @@ What was run, on which runtimes and against which network is in [docs/verificati
     <td>Applications configure the EVM networks and asset catalog; assets missing from the configured catalog are rejected with <code>UNSUPPORTED_ASSET</code>. Only test USDC on Base Sepolia was tested end to end. USD₮0 was <strong>not</strong> tested.</td>
   </tr>
   <tr>
+    <td valign="top"><strong>Policies skipped by a middleware</strong></td>
+    <td>A WDK middleware registered before <code>WdkPolicies.attach</code> that returns a new object, instead of modifying the account in place, hides the helper Core uses to build the protocol. <code>getX402Protocol</code> then runs on the raw account and neither <code>authorizePayment</code> nor <code>signTypedData</code> is evaluated. Register such a middleware after <code>attach</code>, or have it modify the account. Documented in the <a href="https://github.com/SpaceUY/wdk-policies#x402-payments"><code>wdk-policies</code> README</a>.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Daily budget trusts the caller</strong></td>
+    <td>Each payment is booked on the UTC day of the intent's <code>validAfter</code>, which whoever calls <code>authorizePayment</code> provides; the module does not compare it with its own clock. <code>client.fetch</code> takes it from the device clock. Code that calls <code>authorizePayment</code> directly can book a payment on another day.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>One signature per <code>paymentId</code>, per store</strong></td>
+    <td>A new <code>paymentId</code> for the same resource pays again. Processes with separate stores do not see each other's attempts, and the in-memory store forgets everything on restart.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Accounts</strong></td>
+    <td>Only plain key accounts (EOAs) were tested: a <code>viem</code> private-key account and a <code>wdk-wallet-evm</code> account from a seed. Smart accounts (ERC-4337) were not tested.</td>
+  </tr>
+  <tr>
     <td valign="top"><strong>Forks not published</strong></td>
     <td>The native way installs them from tarballs. The lockfile of <code>wdk</code> and <code>wdk-policies</code> points to the registry's <code>wdk-wallet</code>, which has no <code>X402Protocol</code>: until they are published, <code>npm ci</code> and <code>npm test</code> in those forks pass only after installing the tarballs first.</td>
   </tr>
@@ -508,7 +527,7 @@ What was run, on which runtimes and against which network is in [docs/verificati
   </tr>
   <tr>
     <td valign="top"><strong>Public RPC</strong></td>
-    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined.</td>
+    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined. That RPC (<code>https://sepolia.base.org</code>) also answers <code>eth_getLogs</code> only for ranges of up to 200 blocks, while <code>createRpcChainView</code> searches the last 50,000 by default. With it, a <code>pending</code> payment whose authorization was used cannot be confirmed and stays <code>pending</code>, with its budget reserved, until it is reconciled with an RPC that allows the range. One that expired unused is still released.</td>
   </tr>
 </table>
 
