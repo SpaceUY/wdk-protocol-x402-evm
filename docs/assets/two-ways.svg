@@ -46,7 +46,7 @@
   <rect x="470" y="55" width="400" height="290" rx="8" class="abox"/>
   <path d="M450,50 L450,350" class="ln dash"/>
   <text x="50" y="85" class="ttl">STANDALONE</text>
-  <text x="50" y="107" class="ora12">wdk-protocol-x402-evm</text>
+  <text x="50" y="107" class="ora12">@space-uy/wdk-protocol-x402-evm</text>
   <text x="50" y="143" class="lbl">NEEDS THE FORKS</text>
   <text x="50" y="160" class="txt">No. Only dependency: @x402/core</text>
   <text x="50" y="175" class="sm">@tetherto/wdk-wallet is an optional peer</text>
@@ -58,7 +58,7 @@
   <text x="50" y="299" class="lbl">CONTROLS</text>
   <text x="50" y="316" class="txt">The module's limits</text>
   <text x="490" y="85" class="ttl">NATIVE IN WDK CORE</text>
-  <text x="490" y="107" class="ora12">wdk-protocol-x402-evm/native</text>
+  <text x="490" y="107" class="ora12">@space-uy/wdk-protocol-x402-evm/native</text>
   <text x="490" y="143" class="lbl">NEEDS THE FORKS</text>
   <text x="490" y="160" class="txt">Yes: wdk-wallet, wdk, wdk-policies</text>
   <text x="490" y="175" class="sm">installed from tarballs, not published yet</text>

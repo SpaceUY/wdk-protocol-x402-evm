@@ -1,0 +1,280 @@
+# @space-uy/wdk-protocol-x402-evm
+
+x402 buyer module for [WDK](https://docs.wdk.tether.io/sdk/core-module/) wallets. Pay for APIs that charge per call, inside limits your app defines, decided **before** any signature exists.
+
+Built by [SpaceDev](https://github.com/SpaceUY). Testnet and test wallets only. This is not an official Tether package.
+
+- [@space-uy/wdk-protocol-x402-evm](#space-uywdk-protocol-x402-evm)
+  - [What it is](#what-it-is)
+  - [Install](#install)
+  - [Quick start](#quick-start)
+    - [1. An account](#1-an-account)
+    - [2. The client](#2-the-client)
+    - [3. Pay for a call](#3-pay-for-a-call)
+  - [Configuration](#configuration)
+  - [Payment ids and retries](#payment-ids-and-retries)
+  - [Results and errors](#results-and-errors)
+  - [Uncertain payments and `reconcile`](#uncertain-payments-and-reconcile)
+  - [The spend store](#the-spend-store)
+  - [Assets and networks](#assets-and-networks)
+  - [Events](#events)
+  - [Native entry (WDK Core)](#native-entry-wdk-core)
+  - [Try it on Base Sepolia](#try-it-on-base-sepolia)
+  - [Limitations](#limitations)
+  - [License](#license)
+
+## What it is
+
+[x402](https://github.com/x402-foundation/x402) lets a wallet pay for an API inside the web request: the provider answers `402 Payment Required` with its price, the client asks again with a signed authorization (EIP-3009 `transferWithAuthorization`) in the `PAYMENT-SIGNATURE` header, and the provider's facilitator settles it on chain. The buyer does not send the transaction, so it needs no gas.
+
+An app or agent that signs automatically can overpay, pay the wrong recipient, pay twice for the same resource, or lose the response after signing and not know whether the charge went through. The protocol does not settle those questions; the buyer does. This module answers them in one place, with one call: `client.fetch(url, { paymentId })`.
+
+| | |
+|---|---|
+| **Limits before signing** | Allowed origins and recipients, a cap per payment, a maximum validity and a daily budget per asset. A rejected payment leaves no signature and no spent budget. |
+| **No double payments** | The budget is reserved first and the account signs once. Retrying with the same `paymentId` returns what was already recorded. |
+| **Recovery** | A lost response or a timeout leaves the payment `pending`; `payments.reconcile` closes it later with on-chain evidence (nonce, transfer, expiry). |
+| **Network choice** | With several networks configured, it picks the first one with free balance (balance minus reservations). |
+| **WDK policies** | Registered in WDK Core, the payment is governed like a swap or a bridge: both the intent (`authorizePayment`) and the signature (`signTypedData`). See [Native entry](#native-entry-wdk-core). |
+
+Scope: x402 v2 buyer payments for EVM `GET` requests, `exact` scheme with EIP-3009. Redirects are not followed.
+
+## Install
+
+```bash
+npm install @space-uy/wdk-protocol-x402-evm
+```
+
+JavaScript ESM with JSDoc; the TypeScript types are generated and included. Node `^22.21` or `>=24.9`. The only dependency is `@x402/core` (pinned to `2.33.0`). The examples below also use [`viem`](https://viem.sh) for the stand-in account; it is not a dependency of this package.
+
+## Quick start
+
+The client needs five things: **an account** that can sign, **rules**, a **budget with a store**, a **chain view** to read balances and verify uncertain payments, and the list of **assets** it may pay with.
+
+### 1. An account
+
+The module asks the account for three methods, nothing more. With a WDK account these come from `wdk.getAccount(...)`; any other wallet can provide them. A stand-in on `viem`, for tests with a throwaway key:
+
+```js
+import { createPublicClient, erc20Abi, http } from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+
+function createAccount (privateKey, rpcUrl) {
+  const account = privateKeyToAccount(privateKey)
+  const rpc = createPublicClient({ transport: http(rpcUrl) })
+  return {
+    getAddress: async () => account.address,
+    getTokenBalance: (token) => rpc.readContract({ address: token, abi: erc20Abi, functionName: 'balanceOf', args: [account.address] }),
+    signTypedData: (typedData) => account.signTypedData(typedData) // EIP-712
+  }
+}
+```
+
+`getTokenBalance(token)` returns a `bigint` in minimum units. The private key (or seed) always comes from an environment variable, never from code.
+
+### 2. The client
+
+```js
+import { ASSET_CATALOG, createMemorySpendStore, createRpcChainView, createX402Client } from '@space-uy/wdk-protocol-x402-evm'
+
+const network = 'eip155:84532' // Base Sepolia
+const account = createAccount(process.env.BUYER_PRIVATE_KEY, process.env.RPC_URL)
+
+const client = createX402Client({
+  networks: [{ network, getAccount: async () => account }],
+  assets: ASSET_CATALOG,
+  rules: {
+    allowedOrigins: ['https://api.example.com'], // scheme://host[:port], lowercase, no path
+    allowedRecipients: ['0xSellerAddress...'],   // who may receive the money
+    maxPerPayment: { USDC: 20_000n },            // 0.02 USDC, in minimum units
+    maxValiditySeconds: 300                      // longest authorization it will sign
+  },
+  budget: { id: 'my-agent', dailyLimits: { USDC: 50_000n }, store: createMemorySpendStore() },
+  chain: createRpcChainView({ rpcUrls: { [network]: process.env.RPC_URL } }),
+  onPaymentEvent: (event) => console.log(event.type, event.paymentId)
+})
+```
+
+### 3. Pay for a call
+
+```js
+const result = await client.fetch('https://api.example.com/report', { paymentId: 'report-2026-12-14' })
+
+switch (result.status) {
+  case 'settled': {
+    console.log('paid', result.payment.amount, result.payment.assetId, result.txHash)
+    const report = await result.response?.json() // the seller's answer, when this call did the paying
+    break
+  }
+  case 'free': console.log('no payment required', result.response.status); break
+  case 'rejected': console.log('not paid:', result.error.code); break   // nothing was signed
+  case 'pending': console.log('may have been paid:', result.reason); break // reconcile before paying again
+  case 'released': console.log('not paid, closed by', result.evidence.kind); break
+}
+```
+
+Amounts are `bigint` in minimum units (6 decimals for USDC: `20_000n` is 0.02), never `number`.
+
+## Configuration
+
+`createX402Client(config)`:
+
+| Option | Required | What it is |
+|---|---|---|
+| `networks` | yes | `[{ network, getAccount }]`, in order of preference. `network` is a CAIP-2 id such as `'eip155:84532'`. `getAccount()` resolves to the account of step 1. |
+| `assets` | yes | The tokens it may pay with: an array of `AssetInfo`. `ASSET_CATALOG` has USDC on Base Sepolia. See [Assets and networks](#assets-and-networks). |
+| `rules.allowedOrigins` | yes | Origins the app may pay, written exactly as `new URL(url).origin` (lowercase, no path, no trailing slash). Anything else throws at creation, so a typo cannot silently deny every payment. |
+| `rules.allowedRecipients` | yes | Addresses that may receive the money (`payTo` of the offer). |
+| `rules.maxPerPayment` | yes | Cap per payment, by logical asset: `{ USDC: 20_000n }`. |
+| `rules.maxValiditySeconds` | yes | Longest authorization the module will sign. An offer that asks for more is rejected with `AUTHORIZATION_TOO_LONG`. |
+| `budget.id` | yes | A stable name for the scope of this budget (an agent, a user, a client). Payments and budget are tracked per `budget.id`. |
+| `budget.dailyLimits` | yes | Maximum spend per logical asset per **UTC day**, reservations included. |
+| `budget.store` | yes | Where payments are saved: a [`SpendStore`](#the-spend-store). |
+| `chain` | yes | Read-only chain access, used to check balances and to close uncertain payments. `createRpcChainView({ rpcUrls, confirmations = 2, lookbackBlocks = 50_000 })` works over JSON-RPC. |
+| `onPaymentEvent` | no | Called for each state change, see [Events](#events). |
+| `requestTimeoutMs` | no | Limit for each request to the seller, body included. Default 60 seconds. |
+| `fetch` | no | A `fetch` implementation. Defaults to the global one. |
+
+Every limit is checked **before** the account is asked to sign, so a denial never produces a signature.
+
+## Payment ids and retries
+
+`paymentId` is a string you choose for each purchase: it is the idempotency key, together with `budget.id`.
+
+- Calling `client.fetch` again with the **same `paymentId` and the same request** never pays twice: it returns what is already stored (`settled`, `pending`, `rejected`...).
+- Using the same `paymentId` for a **different request** gives `PAYMENT_ID_CONFLICT`.
+- A request that was rejected before signing can be tried again with a **new** `paymentId`.
+- Pick ids that survive a restart (for example one per job or per user action), and keep the store persistent, or a restart forgets what was paid.
+
+## Results and errors
+
+`client.fetch` and `client.payments.reconcile` resolve to one of:
+
+| Status | Meaning | Fields |
+|---|---|---|
+| `settled` | Paid, with settlement evidence. | `paymentId`, `payment`, `txHash`, `response` (the seller's answer, only when this call did the paying) |
+| `rejected` | Rejected before signing. Nothing was signed or spent. | `paymentId`, `error` (a `PaymentError` with a `code`) |
+| `pending` | The money may have moved. Do not pay again: [reconcile](#uncertain-payments-and-reconcile). | `paymentId`, `reason` |
+| `released` | The reservation was released, with the evidence that closed it. | `paymentId`, `evidence` |
+| `free` | The resource needed no payment. | `response` |
+
+Known denials are `rejected` results with a `PaymentErrorCode`. Anything unexpected (an RPC outage, a bug) is thrown as a plain `Error`, with the original error in `cause`; the payment then stays `pending` if a signature may have been used.
+
+| `PaymentErrorCode` | When |
+|---|---|
+| `ORIGIN_NOT_ALLOWED` | The URL's origin is not in `rules.allowedOrigins`. |
+| `RECIPIENT_NOT_ALLOWED` | The offer's `payTo` is not in `rules.allowedRecipients`. |
+| `AMOUNT_ABOVE_LIMIT` | The price is above `rules.maxPerPayment` for that asset. |
+| `DAILY_BUDGET_EXCEEDED` | The price would pass `budget.dailyLimits` for the UTC day. |
+| `AUTHORIZATION_TOO_LONG` | The offer asks for a longer validity than `rules.maxValiditySeconds`. |
+| `UNSUPPORTED_SCHEME` | The offer is not x402 v2 `exact` on an EVM network. |
+| `UNSUPPORTED_ASSET` | The asset is not in the configured `assets`. |
+| `NO_FUNDED_NETWORK` | No configured network has enough free balance for the price. |
+| `PAYMENT_ID_CONFLICT` | The `paymentId` already belongs to a different request. |
+| `INTENT_MISMATCH` | What would be signed differs from what was validated. A fail-closed check. |
+| `POLICY_DENIED` | A WDK Core policy denied it (native entry only). |
+| `PROTOCOL_UNAVAILABLE` | The protocol is not registered on the account (native entry only). |
+
+## Uncertain payments and `reconcile`
+
+When the module cannot tell whether a payment went through (a timeout after signing, an ambiguous answer, a missing receipt), the result is `pending`. It is never assumed paid or unpaid: the budget stays reserved until there is evidence.
+
+```js
+const result = await client.fetch(url, { paymentId: 'report-1' })
+
+if (result.status === 'pending') {
+  // later, when the chain has had time to confirm
+  const closed = await client.payments.reconcile('report-1')
+  // 'settled' with the tx hash, 'released' if the authorization expired unused, or still 'pending'
+}
+```
+
+`reconcile` asks the chain: was the authorization used (EIP-3009 `authorizationState`)? Is there a matching transfer from the payer to the recipient for that amount? Has the authorization expired, by the **chain's** timestamp and not your clock? Only evidence closes a payment: local time, a negative answer from the seller or an RPC error never release a reservation. It is called by `paymentId` (it does not run by itself at startup), and the log search covers the last `lookbackBlocks` blocks (50,000 by default, about a day on Base); an older payment stays `pending`.
+
+## The spend store
+
+The store keeps the budget, the reservations and the result of each attempt. `createMemorySpendStore()` is enough for tests and short-lived scripts: it **does not survive a restart**. For anything else, implement the `SpendStore` contract on your database:
+
+| Method | What it must do |
+|---|---|
+| `get({ budgetId, paymentId })` | The saved entry, or `null`. |
+| `getReserved({ payer, network, asset })` | Sum of open reservations, including previous days. |
+| `reservePending(entry, { dailyLimit, observedBalance })` | **Atomically** check the daily limit and the free balance and reserve. Returns `won`, `existing`, `conflict` or `limit_exceeded` (`DAILY_BUDGET_EXCEEDED` or `NO_FUNDED_NETWORK`). |
+| `confirm(key, evidence)` | `pending` → `settled`. |
+| `release(key, evidence)` | `pending` → `rejected` or `released`, by `evidence.kind`. |
+
+Every transition must be atomic and idempotent: two parallel attempts for the same payment must produce one winner, and only the winner reaches the signer. The full types (`SpendEntry`, `Evidence`, `ReserveResult`) ship with the package, in `types/`.
+
+## Assets and networks
+
+The default catalog, `ASSET_CATALOG`, has one entry: test USDC on Base Sepolia. To pay with another EIP-3009 token, add an entry:
+
+```js
+const assets = [
+  ...ASSET_CATALOG,
+  {
+    network: 'eip155:<chain id>',                         // CAIP-2 id of a testnet
+    contract: '0x...',                                    // token contract
+    logicalAsset: 'USDC',                                 // same name for the same money across networks
+    decimals: 6,
+    eip712Domain: { name: '<token name>', version: '<version>' } // the domain the token expects in EIP-3009
+  }
+]
+```
+
+The token must implement EIP-3009 `transferWithAuthorization`. `rules.maxPerPayment` and `budget.dailyLimits` are keyed by `logicalAsset`. An offer for an asset that is not in the list is rejected with `UNSUPPORTED_ASSET`. Add a network to `networks` and to `rpcUrls`, in order of preference: the client picks the first one that has free balance. Only test USDC on Base Sepolia was tested; check any other token, network and its `eip712Domain` yourself on a testnet first.
+
+## Events
+
+`onPaymentEvent(event)` is called after each state is persisted, with `{ type, paymentId, network?, assetId?, amount?, code?, txHash? }`:
+
+| `type` | When |
+|---|---|
+| `rejected` | A denial before signing (`code` has the `PaymentErrorCode`). |
+| `signed` | The account signed. Exactly one per payment. |
+| `pending` | The outcome is uncertain. |
+| `settled` | Paid (`txHash`). |
+| `released` | A reservation was closed by evidence. |
+
+The client waits for the callback, so keep it fast; an error inside it is ignored and never changes the payment. Events never carry keys, signatures, authorizations or URLs with parameters, so they are safe to log or use as an audit trail.
+
+## Native entry (WDK Core)
+
+`@space-uy/wdk-protocol-x402-evm/native` registers the protocol in WDK Core, so that policies govern the payment:
+
+- `X402ProtocolEvm`: the protocol you register on a WDK account. Its only public method is `authorizePayment`.
+- `createNativeAuthorizer({ networks, label })`: gives `createX402Client` an authorizer that asks the account for its protocol (`account.getX402Protocol(label)`). `client.fetch` does not change.
+
+```js
+import { createX402Client } from '@space-uy/wdk-protocol-x402-evm'
+import { X402ProtocolEvm, createNativeAuthorizer } from '@space-uy/wdk-protocol-x402-evm/native'
+
+account.registerProtocol('x402', X402ProtocolEvm, { network, assets, rules, budget })
+
+const networks = [{ network, getAccount: async () => account }]
+const client = createX402Client({ networks, assets, rules, budget, chain, authorizer: createNativeAuthorizer({ networks, label: 'x402' }) })
+```
+
+> **Not usable from npm alone.** The native entry needs small, additive changes to three Tether repositories (`@tetherto/wdk-wallet`, `@tetherto/wdk` and `@tetherto/wdk-policies`) that are not published. We are waiting for Tether's approval to contribute them to their repositories; until then they live in forks. `@tetherto/wdk-wallet` is an optional peer dependency, and nothing outside `src/native/` imports it. The standalone entry above needs none of them.
+
+## Try it on Base Sepolia
+
+1. Create a throwaway wallet (never a key that holds real funds) and put its private key in `BUYER_PRIVATE_KEY`.
+2. Get test USDC for its address from the [Circle faucet](https://faucet.circle.com) (choose Base Sepolia). The buyer needs **no ETH**: the facilitator sends the transaction.
+3. Use a Base Sepolia RPC URL in `RPC_URL` and an x402 v2 seller that charges in USDC on `eip155:84532`.
+4. Set `allowedOrigins` and `allowedRecipients` to that seller's origin and `payTo`, and call `client.fetch`.
+5. Look the `txHash` up on [sepolia.basescan.org](https://sepolia.basescan.org).
+
+Call it again with the same `paymentId`: it returns the stored result and signs nothing.
+
+## Limitations
+
+- `POST`, `upfront` and `escrow` are out of scope. Reconciliation is invoked by payment ID; automatic reconciliation on startup is not included.
+- The module is not a defense against a compromised process, or anyone holding the raw account or the seed. An allowed call can still spend within its scope even if it comes from a prompt injection: the limits bound the damage, they do not remove it.
+- The facilitator is third-party. The balance is read over RPC; a public RPC can fail (`NO_FUNDED_NETWORK` once on a freshly funded account). Concurrency protection covers the attempts that share a store.
+- The full HTTP client does not run on Bare yet; the native protocol does.
+- `wdk-policies` is marked experimental by Tether, and the native entry inherits that status.
+
+## License
+
+Apache-2.0
