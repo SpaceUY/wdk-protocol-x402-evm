@@ -165,7 +165,7 @@ describe('selectFundedOption', () => {
       ['AMOUNT_ABOVE_LIMIT', 'the amount is above the limit per payment', { options: [option({ amount: 50_001n })] }],
       ['AMOUNT_ABOVE_LIMIT', 'the logical asset has no limit configured', { rules: rules({ maxPerPayment: {} }) }],
       ['AUTHORIZATION_TOO_LONG', 'the offer asks for a longer validity than allowed', { options: [option({ maxTimeoutSeconds: 301 })] }],
-      ['UNSUPPORTED_SCHEME', 'the offer asks for no more than the clock skew, so it would be signed expired', { options: [option({ maxTimeoutSeconds: 10 })] }],
+      ['UNSUPPORTED_SCHEME', 'the offer asks for no validity', { options: [option({ maxTimeoutSeconds: 0 })] }],
       ['UNSUPPORTED_SCHEME', 'the offer asks for a validity that is not a whole number of seconds', { options: [option({ maxTimeoutSeconds: 60.5 })] }]
     ]
 
@@ -180,10 +180,10 @@ describe('selectFundedOption', () => {
       expect(totalSignatures(accounts)).toBe(0)
     })
 
-    test('accepts an offer just above the clock skew', async () => {
+    test('accepts an offer of one second of validity', async () => {
       const { networks } = wallet({ [BASE_SEPOLIA]: { [USDC.toLowerCase()]: 100_000n } })
 
-      const result = await select({ networks, options: [option({ maxTimeoutSeconds: 11 })] })
+      const result = await select({ networks, options: [option({ maxTimeoutSeconds: 1 })] })
 
       expect(result.status).toBe('selected')
     })

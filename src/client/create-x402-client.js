@@ -1,7 +1,7 @@
 // Owner: Dev 2 (B4, B5). This is the public entry point of the package.
 
 import { createAuthorizer } from '../authorization/create-authorizer.js'
-import { CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
+import { assertLimits, CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 import { emitPaymentEvent } from '../events/emit-payment-event.js'
 import { selectFundedOption } from '../networks/select-funded-option.js'
@@ -90,6 +90,8 @@ async function fingerprintOf (target) {
 export function createX402Client (config) {
   const { networks, assets, rules, budget, onPaymentEvent, createCodec = createX402Codec, now = Date.now, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = config
   assertOrigins(rules.allowedOrigins)
+  // Also here: an injected authorizer does not check them, and the offer selection uses maxPerPayment.
+  assertLimits(rules, budget)
   const { store } = budget
   const doFetch = config.fetch ?? ((input, init) => globalThis.fetch(input, init))
   const authorizer = config.authorizer ?? createAuthorizer({ networks, assets, rules, budget })
@@ -128,7 +130,7 @@ export function createX402Client (config) {
     if (selection.status === 'rejected') throw selection.error
     const { option, asset, payer, observedBalance } = selection
 
-    const validAfter = Math.floor(now() / 1000) - CLOCK_SKEW_SECONDS
+    const signedAt = Math.floor(now() / 1000)
     /** @type {PaymentIntent} */
     const intent = {
       paymentId,
@@ -143,8 +145,8 @@ export function createX402Client (config) {
       payer,
       payTo: option.payTo,
       amount: option.amount,
-      validAfter,
-      validBefore: validAfter + option.maxTimeoutSeconds,
+      validAfter: signedAt - CLOCK_SKEW_SECONDS,
+      validBefore: signedAt + option.maxTimeoutSeconds,
       nonce: '0x' + toHex(globalThis.crypto.getRandomValues(new Uint8Array(32)))
     }
 

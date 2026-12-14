@@ -1,4 +1,4 @@
-import { encodePaymentRequiredHeader, encodePaymentResponseHeader } from '@x402/core/http'
+import { decodePaymentSignatureHeader, encodePaymentRequiredHeader, encodePaymentResponseHeader } from '@x402/core/http'
 
 import { createMemorySpendStore } from '../src/budget/create-memory-spend-store.js'
 import { createX402Client } from '../src/client/create-x402-client.js'
@@ -56,7 +56,7 @@ function createSeller ({ offer = paymentRequired(), paid = () => paidResponse(),
   return { fetch, calls, paidCalls: () => calls.filter((call) => call.headers['PAYMENT-SIGNATURE']) }
 }
 
-function setup ({ seller = createSeller(), chain = {}, rules, requestTimeoutMs, balance = 1_000_000n, authorizerOptions, wrapAuthorizer = (authorizer) => authorizer, onPaymentEvent, createCodec } = {}) {
+function setup ({ seller = createSeller(), chain = {}, rules, requestTimeoutMs, balance = 1_000_000n, authorizerOptions, wrapAuthorizer = (authorizer) => authorizer, onPaymentEvent, createCodec, now = () => NOW_MS } = {}) {
   const store = createFakeSpendStore()
   const account = createFakeAccount({ address: PAYER, balances: { [USDC.toLowerCase()]: balance } })
   const authorizer = wrapAuthorizer(createFakeAuthorizer({ store, account, ...authorizerOptions }))
@@ -71,7 +71,7 @@ function setup ({ seller = createSeller(), chain = {}, rules, requestTimeoutMs, 
     fetch: seller.fetch,
     requestTimeoutMs,
     authorizer,
-    now: () => NOW_MS,
+    now,
     createCodec,
     onPaymentEvent: onPaymentEvent ?? ((event) => {
       events.push(event)
@@ -86,6 +86,27 @@ const entryOf = (store, paymentId = 'pay-1') => store.entries.get(`budget-1|${pa
 describe('the config', () => {
   test.each([[`${SELLER}/`], ['https://seller.example:443']])('refuses the allowed origin %p, which is not in the form of URL.origin', (origin) => {
     expect(() => setup({ rules: { allowedOrigins: [origin] } })).toThrow('is not an origin')
+  })
+
+  test.each([
+    ['a maxPerPayment with decimals', { maxPerPayment: { USDC: '0.02' } }],
+    ['a maxPerPayment as number', { maxPerPayment: { USDC: 50_000 } }],
+    ['a negative maxPerPayment', { maxPerPayment: { USDC: -1n } }],
+    ['an empty dailyLimits', { dailyLimits: { USDC: '' } }],
+    ['a dailyLimits with decimals', { dailyLimits: { USDC: '0.02' } }]
+  ])('refuses %s when the client is created, with zero signatures', (_name, { maxPerPayment = { USDC: 50_000n }, dailyLimits = { USDC: 1_000_000n } }) => {
+    const account = createFakeAccount({ address: PAYER })
+    const create = () => createX402Client({
+      networks: [{ network: NETWORK, getAccount: async () => account }],
+      assets: ASSET_CATALOG,
+      rules: { allowedOrigins: [SELLER], allowedRecipients: [PAY_TO], maxPerPayment, maxValiditySeconds: 300 },
+      budget: { id: 'budget-1', dailyLimits, store: createMemorySpendStore() },
+      chain: {}
+    })
+
+    expect(create).toThrow(PaymentError)
+    expect(create).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }))
+    expect(account.state.signatures).toBe(0)
   })
 })
 
@@ -206,7 +227,7 @@ describe('the intent', () => {
     expect(a).not.toBe(b)
   })
 
-  test('starts the validity 10 seconds in the past and ends it after the time the offer asks for', async () => {
+  test('starts the validity 10 minutes in the past and ends it after the time the offer asks for', async () => {
     const offer = paymentRequired()
     offer.accepts[0].maxTimeoutSeconds = 120
     const { client, authorizer } = setup({ seller: createSeller({ offer }) })
@@ -214,8 +235,21 @@ describe('the intent', () => {
     await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
 
     const { validAfter, validBefore } = authorizer.requests[0].intent
-    expect(validAfter).toBe(NOW_MS / 1000 - 10)
-    expect(validBefore).toBe(validAfter + 120)
+    expect(validAfter).toBe(NOW_MS / 1000 - 600)
+    expect(validBefore).toBe(NOW_MS / 1000 + 120)
+  })
+
+  test('with the device clock 60 seconds ahead, signs an authorization the facilitator accepts', async () => {
+    const { client, seller } = setup({ now: () => NOW_MS + 60_000 })
+
+    const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+
+    // The time checks of the @x402/evm facilitator (exact, EIP-3009), against the real time.
+    const { validAfter, validBefore } = decodePaymentSignatureHeader(seller.paidCalls()[0].headers['PAYMENT-SIGNATURE']).payload.authorization
+    const now = NOW_MS / 1000
+    expect(Number(validAfter)).toBeLessThanOrEqual(now)
+    expect(Number(validBefore)).toBeGreaterThanOrEqual(now + 6)
+    expect(result.status).toBe('settled')
   })
 
   test('gives the authorizer a stable fingerprint that ignores the order of the query params', async () => {
@@ -578,9 +612,9 @@ describe('a known denial', () => {
     expect(account.state.signatures).toBe(0)
   })
 
-  test('from an offer that asks for 5 seconds of validity is rejected with zero signatures', async () => {
+  test('from an offer that asks for a fraction of a second of validity is rejected with zero signatures', async () => {
     const offer = paymentRequired()
-    offer.accepts[0].maxTimeoutSeconds = 5
+    offer.accepts[0].maxTimeoutSeconds = 60.5
     const { client, account, seller, store } = setup({ seller: createSeller({ offer }) })
 
     const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
