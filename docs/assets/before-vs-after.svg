@@ -84,5 +84,5 @@
   <rect x="690" y="266" width="180" height="56" rx="8" class="box"/>
   <text x="780" y="299" class="txt" text-anchor="middle">Signature</text>
   <text x="450" y="360" class="sm" text-anchor="middle">For x402, Core always builds the protocol on the governed account,</text>
-  <text x="450" y="376" class="sm" text-anchor="middle">so the signTypedData policy cannot be bypassed.</text>
+  <text x="450" y="376" class="sm" text-anchor="middle">so both policies apply (one exception under Limitations).</text>
 </svg>

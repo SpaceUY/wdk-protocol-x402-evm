@@ -32,7 +32,7 @@ An app or agent that signs automatically can overpay, pay the wrong recipient, p
 | | |
 |---|---|
 | **Limits before signing** | Allowed origins and recipients, a cap per payment, a maximum validity and a daily budget per asset. A rejected payment leaves no signature and no spent budget. |
-| **No double payments** | The budget is reserved first and the account signs once. Retrying with the same `paymentId` returns what was already recorded. |
+| **One signature per payment** | The budget is reserved first and the account signs once per `paymentId`. Retrying with the same `paymentId` and store returns what was already recorded. |
 | **Recovery** | A lost response or a timeout leaves the payment `pending`; `payments.reconcile` closes it later with on-chain evidence (nonce, transfer, expiry). |
 | **Network choice** | With several networks configured, it picks the first one with free balance (balance minus reservations). |
 | **WDK policies** | Registered in WDK Core, the payment is governed like a swap or a bridge: both the intent (`authorizePayment`) and the signature (`signTypedData`). See [Native entry](#native-entry-wdk-core). |
@@ -125,10 +125,10 @@ Amounts are `bigint` in minimum units (6 decimals for USDC: `20_000n` is 0.02), 
 | `assets` | yes | The tokens it may pay with: an array of `AssetInfo`. `ASSET_CATALOG` has USDC on Base Sepolia. See [Assets and networks](#assets-and-networks). |
 | `rules.allowedOrigins` | yes | Origins the app may pay, written exactly as `new URL(url).origin` (lowercase, no path, no trailing slash). Anything else throws at creation, so a typo cannot silently deny every payment. |
 | `rules.allowedRecipients` | yes | Addresses that may receive the money (`payTo` of the offer). |
-| `rules.maxPerPayment` | yes | Cap per payment, by logical asset: `{ USDC: 20_000n }`. |
+| `rules.maxPerPayment` | yes | Cap per payment, by logical asset: `{ USDC: 20_000n }`. A `bigint` of 0 or more; anything else throws `INVALID_CONFIG` at creation. |
 | `rules.maxValiditySeconds` | yes | Longest authorization the module will sign. An offer that asks for more is rejected with `AUTHORIZATION_TOO_LONG`. |
 | `budget.id` | yes | A stable name for the scope of this budget (an agent, a user, a client). Payments and budget are tracked per `budget.id`. |
-| `budget.dailyLimits` | yes | Maximum spend per logical asset per **UTC day**, reservations included. |
+| `budget.dailyLimits` | yes | Maximum spend per logical asset per **UTC day**, reservations included. A `bigint` of 0 or more; anything else throws `INVALID_CONFIG` at creation. |
 | `budget.store` | yes | Where payments are saved: a [`SpendStore`](#the-spend-store). |
 | `chain` | yes | Read-only chain access, used to check balances and to close uncertain payments. `createRpcChainView({ rpcUrls, confirmations = 2, lookbackBlocks = 50_000 })` works over JSON-RPC. |
 | `onPaymentEvent` | no | Called for each state change, see [Events](#events). |
@@ -141,7 +141,7 @@ Every limit is checked **before** the account is asked to sign, so a denial neve
 
 `paymentId` is a string you choose for each purchase: it is the idempotency key, together with `budget.id`.
 
-- Calling `client.fetch` again with the **same `paymentId` and the same request** never pays twice: it returns what is already stored (`settled`, `pending`, `rejected`...).
+- Calling `client.fetch` again with the **same `paymentId` and the same request** does not sign again: it returns what the store already has (`settled`, `pending`, `rejected`...).
 - Using the same `paymentId` for a **different request** gives `PAYMENT_ID_CONFLICT`.
 - A request that was rejected before signing can be tried again with a **new** `paymentId`.
 - Pick ids that survive a restart (for example one per job or per user action), and keep the store persistent, or a restart forgets what was paid.
@@ -152,11 +152,11 @@ Every limit is checked **before** the account is asked to sign, so a denial neve
 
 | Status | Meaning | Fields |
 |---|---|---|
-| `settled` | Paid, with settlement evidence. | `paymentId`, `payment`, `txHash`, `response` (the seller's answer, only when this call did the paying) |
+| `settled` | From `client.fetch`: the seller's receipt reports success for this network and payer (not looked up on chain). From `payments.reconcile`: the chain shows the authorization used and a matching transfer. | `paymentId`, `payment`, `txHash`, `response` (the seller's answer, only when this call did the paying) |
 | `rejected` | Rejected before signing. Nothing was signed or spent. | `paymentId`, `error` (a `PaymentError` with a `code`) |
 | `pending` | The money may have moved. Do not pay again: [reconcile](#uncertain-payments-and-reconcile). | `paymentId`, `reason` |
 | `released` | The reservation was released, with the evidence that closed it. | `paymentId`, `evidence` |
-| `free` | The resource needed no payment. | `response` |
+| `free` | The first answer was not a `402`, whatever its status (an error included). Nothing was signed. | `response` |
 
 Known denials are `rejected` results with a `PaymentErrorCode`. Anything unexpected (an RPC outage, a bug) is thrown as a plain `Error`, with the original error in `cause`; the payment then stays `pending` if a signature may have been used.
 
@@ -174,6 +174,7 @@ Known denials are `rejected` results with a `PaymentErrorCode`. Anything unexpec
 | `INTENT_MISMATCH` | What would be signed differs from what was validated. A fail-closed check. |
 | `POLICY_DENIED` | A WDK Core policy denied it (native entry only). |
 | `PROTOCOL_UNAVAILABLE` | The protocol is not registered on the account (native entry only). |
+| `INVALID_CONFIG` | A limit in `rules.maxPerPayment` or `budget.dailyLimits` is not a `bigint` of 0 or more. Thrown by `createX402Client` and `X402ProtocolEvm` when they are created, not returned as a result. |
 
 ## Uncertain payments and `reconcile`
 
@@ -233,7 +234,7 @@ The token must implement EIP-3009 `transferWithAuthorization`. `rules.maxPerPaym
 | `rejected` | A denial before signing (`code` has the `PaymentErrorCode`). |
 | `signed` | The account signed. Exactly one per payment. |
 | `pending` | The outcome is uncertain. |
-| `settled` | Paid (`txHash`). |
+| `settled` | The seller's receipt reported success, or `reconcile` found the transfer on chain (`txHash`). |
 | `released` | A reservation was closed by evidence. |
 
 The client waits for the callback, so keep it fast; an error inside it is ignored and never changes the payment. Events never carry keys, signatures, authorizations or URLs with parameters, so they are safe to log or use as an audit trail.
@@ -274,6 +275,11 @@ Call it again with the same `paymentId`: it returns the stored result and signs 
 - The facilitator is third-party. The balance is read over RPC; a public RPC can fail (`NO_FUNDED_NETWORK` once on a freshly funded account). Concurrency protection covers the attempts that share a store.
 - The full HTTP client does not run on Bare yet; the native protocol does.
 - `wdk-policies` is marked experimental by Tether, and the native entry inherits that status.
+- The native entry skips both policies in one documented setup: a WDK middleware registered before `WdkPolicies.attach` that returns a new object instead of modifying the account. See the [`wdk-policies` README](https://github.com/SpaceUY/wdk-policies#x402-payments).
+- The daily budget trusts whoever calls `authorizePayment`: each payment is booked on the UTC day of the intent's `validAfter`, which that caller provides. `client.fetch` takes it from the device clock.
+- One signature per `paymentId`, per store: a new `paymentId` pays again, and separate stores do not see each other.
+- Only plain key accounts (EOAs) were tested. Smart accounts (ERC-4337) were not.
+- `https://sepolia.base.org` answers `eth_getLogs` only for ranges of up to 200 blocks, below the default `lookbackBlocks`. With it, a `pending` payment whose authorization was used stays `pending` until it is reconciled with an RPC that allows the range.
 
 ## License
 
