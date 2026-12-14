@@ -42,50 +42,50 @@
   </defs>
   <!-- Transparent background on purpose: reads on GitHub light and dark. -->
   <text x="30" y="34" class="lbl">REJECTIONS · ZERO SIGNATURES</text>
-  <rect x="20" y="60" width="100" height="60" rx="8" class="box"/>
-  <text x="70" y="84" class="txt" text-anchor="middle">Payment</text>
-  <text x="70" y="99" class="txt" text-anchor="middle">intent</text>
-  <rect x="140" y="60" width="140" height="60" rx="8" class="abox"/>
-  <text x="210" y="82" class="ora" text-anchor="middle">1 · POLICY</text>
-  <text x="210" y="99" class="txt" text-anchor="middle">authorizePayment</text>
-  <rect x="300" y="60" width="140" height="60" rx="8" class="abox"/>
-  <text x="370" y="82" class="ora" text-anchor="middle">2 · MODULE LIMITS</text>
-  <text x="370" y="99" class="sm" text-anchor="middle">origin, amount,</text>
-  <text x="370" y="111" class="sm" text-anchor="middle">budget</text>
-  <rect x="460" y="60" width="140" height="60" rx="8" class="box"/>
-  <text x="530" y="82" class="txt" text-anchor="middle">Reservation</text>
-  <text x="530" y="97" class="txt" text-anchor="middle">persisted</text>
-  <text x="530" y="111" class="sm" text-anchor="middle">status pending</text>
-  <rect x="620" y="60" width="140" height="60" rx="8" class="abox"/>
-  <text x="690" y="82" class="ora" text-anchor="middle">3 · POLICY</text>
-  <text x="690" y="99" class="txt" text-anchor="middle">signTypedData</text>
-  <rect x="780" y="60" width="100" height="60" rx="8" class="gbox"/>
-  <text x="830" y="84" class="grn" text-anchor="middle">One</text>
-  <text x="830" y="99" class="grn" text-anchor="middle">signature</text>
-  <path d="M120,90 L138,90" class="gln" marker-end="url(#arG)"/>
-  <path d="M280,90 L298,90" class="gln" marker-end="url(#arG)"/>
-  <path d="M440,90 L458,90" class="gln" marker-end="url(#arG)"/>
-  <path d="M600,90 L618,90" class="gln" marker-end="url(#arG)"/>
-  <path d="M760,90 L778,90" class="gln" marker-end="url(#arG)"/>
-  <rect x="130" y="165" width="160" height="72" rx="8" class="rbox"/>
-  <text x="210" y="187" class="red" text-anchor="middle">POLICY_DENIED</text>
-  <text x="210" y="204" class="sm" text-anchor="middle">0 reservations</text>
-  <text x="210" y="218" class="sm" text-anchor="middle">0 signatures</text>
-  <path d="M210,120 L210,163" class="rln" marker-end="url(#arR)"/>
-  <text x="216" y="145" class="sm">denies</text>
-  <rect x="292" y="165" width="170" height="84" rx="8" class="rbox"/>
-  <text x="377" y="187" class="red" text-anchor="middle">ORIGIN_NOT_ALLOWED</text>
-  <text x="377" y="204" class="sm" text-anchor="middle">or DAILY_BUDGET_EXCEEDED</text>
-  <text x="377" y="218" class="sm" text-anchor="middle">0 reservations</text>
-  <text x="377" y="232" class="sm" text-anchor="middle">0 signatures</text>
-  <path d="M370,120 L370,163" class="rln" marker-end="url(#arR)"/>
-  <text x="376" y="145" class="sm">exceeded</text>
-  <rect x="610" y="165" width="160" height="72" rx="8" class="rbox"/>
-  <text x="690" y="187" class="red" text-anchor="middle">POLICY_DENIED</text>
-  <text x="690" y="204" class="sm" text-anchor="middle">0 signatures</text>
-  <text x="690" y="218" class="sm" text-anchor="middle">reservation released</text>
-  <path d="M690,120 L690,163" class="rln" marker-end="url(#arR)"/>
-  <text x="696" y="145" class="sm">denies</text>
+  <rect x="23" y="60" width="96" height="60" rx="8" class="box"/>
+  <text x="71" y="84" class="txt" text-anchor="middle">Payment</text>
+  <text x="71" y="99" class="txt" text-anchor="middle">intent</text>
+  <rect x="149" y="60" width="128" height="60" rx="8" class="abox"/>
+  <text x="213" y="82" class="ora" text-anchor="middle">1 · POLICY</text>
+  <text x="213" y="99" class="txt" text-anchor="middle">authorizePayment</text>
+  <rect x="307" y="60" width="128" height="60" rx="8" class="abox"/>
+  <text x="371" y="82" class="ora" text-anchor="middle">2 · MODULE LIMITS</text>
+  <text x="371" y="99" class="sm" text-anchor="middle">origin, amount,</text>
+  <text x="371" y="111" class="sm" text-anchor="middle">budget</text>
+  <rect x="465" y="60" width="128" height="60" rx="8" class="box"/>
+  <text x="529" y="82" class="txt" text-anchor="middle">Reservation</text>
+  <text x="529" y="97" class="txt" text-anchor="middle">persisted</text>
+  <text x="529" y="111" class="sm" text-anchor="middle">status pending</text>
+  <rect x="623" y="60" width="128" height="60" rx="8" class="abox"/>
+  <text x="687" y="82" class="ora" text-anchor="middle">3 · POLICY</text>
+  <text x="687" y="99" class="txt" text-anchor="middle">signTypedData</text>
+  <rect x="781" y="60" width="96" height="60" rx="8" class="gbox"/>
+  <text x="829" y="84" class="grn" text-anchor="middle">One</text>
+  <text x="829" y="99" class="grn" text-anchor="middle">signature</text>
+  <path d="M119,90 L145,90" class="gln" marker-end="url(#arG)"/>
+  <path d="M277,90 L303,90" class="gln" marker-end="url(#arG)"/>
+  <path d="M435,90 L461,90" class="gln" marker-end="url(#arG)"/>
+  <path d="M593,90 L619,90" class="gln" marker-end="url(#arG)"/>
+  <path d="M751,90 L777,90" class="gln" marker-end="url(#arG)"/>
+  <rect x="133" y="165" width="160" height="72" rx="8" class="rbox"/>
+  <text x="213" y="187" class="red" text-anchor="middle">POLICY_DENIED</text>
+  <text x="213" y="204" class="sm" text-anchor="middle">0 reservations</text>
+  <text x="213" y="218" class="sm" text-anchor="middle">0 signatures</text>
+  <path d="M213,120 L213,163" class="rln" marker-end="url(#arR)"/>
+  <text x="219" y="145" class="sm">denies</text>
+  <rect x="313" y="165" width="170" height="84" rx="8" class="rbox"/>
+  <text x="398" y="187" class="red" text-anchor="middle">ORIGIN_NOT_ALLOWED</text>
+  <text x="398" y="204" class="sm" text-anchor="middle">or DAILY_BUDGET_EXCEEDED</text>
+  <text x="398" y="218" class="sm" text-anchor="middle">0 reservations</text>
+  <text x="398" y="232" class="sm" text-anchor="middle">0 signatures</text>
+  <path d="M371,120 L371,163" class="rln" marker-end="url(#arR)"/>
+  <text x="377" y="145" class="sm">exceeded</text>
+  <rect x="607" y="165" width="160" height="72" rx="8" class="rbox"/>
+  <text x="687" y="187" class="red" text-anchor="middle">POLICY_DENIED</text>
+  <text x="687" y="204" class="sm" text-anchor="middle">0 signatures</text>
+  <text x="687" y="218" class="sm" text-anchor="middle">reservation released</text>
+  <path d="M687,120 L687,163" class="rln" marker-end="url(#arR)"/>
+  <text x="693" y="145" class="sm">denies</text>
   <text x="30" y="268" class="sm">Standalone: only the module's limits apply (branch 2).</text>
   <text x="30" y="284" class="sm">A protocol not registered in Core is rejected before reserving: PROTOCOL_UNAVAILABLE.</text>
   <line x1="30" y1="306" x2="870" y2="306" stroke="#8B949E" stroke-width="0.8" stroke-opacity="0.6"/>
