@@ -130,7 +130,7 @@ export function createX402Client (config) {
     if (selection.status === 'rejected') throw selection.error
     const { option, asset, payer, observedBalance } = selection
 
-    const validAfter = Math.floor(now() / 1000) - CLOCK_SKEW_SECONDS
+    const signedAt = Math.floor(now() / 1000)
     /** @type {PaymentIntent} */
     const intent = {
       paymentId,
@@ -145,8 +145,8 @@ export function createX402Client (config) {
       payer,
       payTo: option.payTo,
       amount: option.amount,
-      validAfter,
-      validBefore: validAfter + option.maxTimeoutSeconds,
+      validAfter: signedAt - CLOCK_SKEW_SECONDS,
+      validBefore: signedAt + option.maxTimeoutSeconds,
       nonce: '0x' + toHex(globalThis.crypto.getRandomValues(new Uint8Array(32)))
     }
 

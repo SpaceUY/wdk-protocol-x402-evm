@@ -1,4 +1,5 @@
 import { createAuthorizer } from '../src/authorization/create-authorizer.js'
+import { CLOCK_SKEW_SECONDS } from '../src/common.js'
 import { createX402Codec } from '../src/client/x402-codec.js'
 import { createMemorySpendStore } from '../src/budget/create-memory-spend-store.js'
 import { ASSET_CATALOG } from '../src/networks/asset-catalog.js'
@@ -90,7 +91,7 @@ describe('createAuthorizer', () => {
       ['AMOUNT_ABOVE_LIMIT', { amount: 20_001n }],
       ['UNSUPPORTED_ASSET', { asset: '0x' + 'dd'.repeat(20) }],
       ['UNSUPPORTED_SCHEME', { scheme: 'upto' }],
-      ['AUTHORIZATION_TOO_LONG', { validBefore: VALID_AFTER + 301 }]
+      ['AUTHORIZATION_TOO_LONG', { validBefore: VALID_AFTER + CLOCK_SKEW_SECONDS + 301 }]
     ])('returns %s', async (code, intentOverrides) => {
       const ctx = setup()
       const result = await ctx.authorizer.authorizePayment(ctx.request(intentOverrides))

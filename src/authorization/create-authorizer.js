@@ -104,7 +104,8 @@ function checkRules (intent, { networks, assets, rules, budget }) {
   }
 
   if (intent.amount > maxPerPayment) return deny('AMOUNT_ABOVE_LIMIT', 'The amount is above the per-payment limit')
-  if (intent.validBefore - intent.validAfter > rules.maxValiditySeconds) {
+  // Measured from the moment of signing: the clock-skew margin before it is not exposure.
+  if (intent.validBefore - (intent.validAfter + CLOCK_SKEW_SECONDS) > rules.maxValiditySeconds) {
     return deny('AUTHORIZATION_TOO_LONG', 'The authorization lasts longer than allowed')
   }
   return { asset, dailyLimit }
