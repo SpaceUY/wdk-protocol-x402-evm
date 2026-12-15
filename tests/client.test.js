@@ -93,13 +93,19 @@ describe('the config', () => {
     ['a maxPerPayment as number', { maxPerPayment: { USDC: 50_000 } }],
     ['a negative maxPerPayment', { maxPerPayment: { USDC: -1n } }],
     ['an empty dailyLimits', { dailyLimits: { USDC: '' } }],
-    ['a dailyLimits with decimals', { dailyLimits: { USDC: '0.02' } }]
-  ])('refuses %s when the client is created, with zero signatures', (_name, { maxPerPayment = { USDC: 50_000n }, dailyLimits = { USDC: 1_000_000n } }) => {
+    ['a dailyLimits with decimals', { dailyLimits: { USDC: '0.02' } }],
+    ['a missing maxValiditySeconds', { maxValiditySeconds: undefined }],
+    ['a NaN maxValiditySeconds', { maxValiditySeconds: NaN }],
+    ['a maxValiditySeconds as text', { maxValiditySeconds: '300' }],
+    ['a maxValiditySeconds of 0', { maxValiditySeconds: 0 }],
+    ['a negative maxValiditySeconds', { maxValiditySeconds: -1 }],
+    ['a maxValiditySeconds with decimals', { maxValiditySeconds: 1.5 }]
+  ])('refuses %s when the client is created, with zero signatures', (_name, { dailyLimits = { USDC: 1_000_000n }, ...rules }) => {
     const account = createFakeAccount({ address: PAYER })
     const create = () => createX402Client({
       networks: [{ network: NETWORK, getAccount: async () => account }],
       assets: ASSET_CATALOG,
-      rules: { allowedOrigins: [SELLER], allowedRecipients: [PAY_TO], maxPerPayment, maxValiditySeconds: 300 },
+      rules: { allowedOrigins: [SELLER], allowedRecipients: [PAY_TO], maxPerPayment: { USDC: 50_000n }, maxValiditySeconds: 300, ...rules },
       budget: { id: 'budget-1', dailyLimits, store: createMemorySpendStore() },
       chain: {}
     })

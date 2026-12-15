@@ -28,7 +28,8 @@ describe('X402ProtocolEvm', () => {
 
   it.each([
     ['a maxPerPayment with decimals', { rules: rulesOf({ maxPerPayment: { USDC: '0.02' } }) }],
-    ['a dailyLimits with decimals', { dailyLimits: { USDC: '0.02' } }]
+    ['a dailyLimits with decimals', { dailyLimits: { USDC: '0.02' } }],
+    ['a missing maxValiditySeconds', { rules: rulesOf({ maxValiditySeconds: undefined }) }]
   ])('refuses %s when it is created, with zero signatures', (_name, options) => {
     const account = createFakeAccount()
 
