@@ -22,7 +22,7 @@ const toHex = (value) => '0x' + value.toString(16)
 const addressOfTopic = (topic) => '0x' + topic.slice(-40)
 
 /**
- * ChainView over JSON-RPC with the global fetch. Every read of one call uses the same confirmed block: latest minus `confirmations`.
+ * ChainView over JSON-RPC with the global fetch. Every read of one call uses the same confirmed block: latest minus `confirmations`, never lower than one already used on that network.
  * The log search covers the last `lookbackBlocks` blocks: an older authorization is not found and stays pending.
  * @param {{ rpcUrls: Record<NetworkId, string>, confirmations?: number, lookbackBlocks?: number, fetch?: typeof fetch }} config
  * @returns {ChainView}
@@ -47,11 +47,17 @@ export function createRpcChainView ({ rpcUrls, confirmations = 2, lookbackBlocks
     return body.result
   }
 
+  // Highest confirmed block used per network: a backend that is behind must not move the reads back.
+  const highest = new Map()
+
   /** @param {NetworkId} network */
   async function confirmedBlock (network) {
     const latest = BigInt(await rpc(network, 'eth_blockNumber', []))
     const confirmed = latest - BigInt(confirmations)
-    return confirmed > 0n ? confirmed : 0n
+    const floor = highest.get(network) ?? 0n
+    const block = confirmed > floor ? confirmed : floor
+    highest.set(network, block)
+    return block
   }
 
   return {

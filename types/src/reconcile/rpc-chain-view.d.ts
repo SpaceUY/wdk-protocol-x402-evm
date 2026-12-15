@@ -1,5 +1,5 @@
 /**
- * ChainView over JSON-RPC with the global fetch. Every read of one call uses the same confirmed block: latest minus `confirmations`.
+ * ChainView over JSON-RPC with the global fetch. Every read of one call uses the same confirmed block: latest minus `confirmations`, never lower than one already used on that network.
  * The log search covers the last `lookbackBlocks` blocks: an older authorization is not found and stays pending.
  * @param {{ rpcUrls: Record<NetworkId, string>, confirmations?: number, lookbackBlocks?: number, fetch?: typeof fetch }} config
  * @returns {ChainView}
