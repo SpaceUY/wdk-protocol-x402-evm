@@ -5,15 +5,19 @@ What was run to check the module. The [README](../README.md) shows what it does.
 <table>
   <tr>
     <td><strong>Module tests</strong></td>
-    <td>10 suites, 276 tests</td>
+    <td>In this repository: 10 suites, 289 tests</td>
+  </tr>
+  <tr>
+    <td><strong>Demo tests</strong></td>
+    <td>In <code>wdk-x402-demo</code>: 14 suites, 115 tests, including the clients run against a simulated seller and the native cases below.</td>
   </tr>
   <tr>
     <td><strong>Native, controlled</strong></td>
-    <td>In <code>wdk-x402-demo</code>: 3 suites, 8 tests with real Core, <code>wdk-policies</code>, an EVM account and SQLite. They cover policy rejections, default-deny, the unregistered protocol, and the no-policies mode.</td>
+    <td>In <code>wdk-x402-demo</code>, part of its 115 tests: 4 suites, 12 tests with real Core, <code>wdk-policies</code>, an EVM account or a deployed Safe, and SQLite. They cover policy rejections, default-deny, the unregistered protocol, the no-policies mode, and, with the Safe, the daily cap and policy vetoes with zero calls to the owner's signer.</td>
   </tr>
   <tr>
     <td><strong>Base Sepolia</strong></td>
-    <td>On 2026-12-11, the three demo clients each settled two payments of 0.02 USDC with the public facilitator and blocked their third attempt with <code>DAILY_BUDGET_EXCEEDED</code>; a rerun with the same store produced zero new signatures. The <a href="https://github.com/SpaceUY/wdk-x402-demo/blob/main/docs/evidence.md"><code>wdk-x402-demo</code> evidence page</a> lists the transaction hashes.</td>
+    <td>On 2026-12-11, the three demo clients each settled two payments of 0.02 USDC with the public facilitator and blocked their third attempt with <code>DAILY_BUDGET_EXCEEDED</code>; a rerun with the same store produced zero new signatures. On 2026-12-15, a deployed 1-of-1 Safe did the same twice, standalone and on Core with <code>WdkPolicies</code>: two payments each from the Safe's own balance, and the third attempt blocked before the owner's signer was called. The <a href="https://github.com/SpaceUY/wdk-x402-demo/blob/main/docs/evidence.md"><code>wdk-x402-demo</code> evidence page</a> lists the transaction hashes.</td>
   </tr>
   <tr>
     <td><strong>Packaging and native runtime</strong></td>

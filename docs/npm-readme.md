@@ -72,6 +72,20 @@ function createAccount (privateKey, rpcUrl) {
 
 `getTokenBalance(token)` returns a `bigint` in minimum units. The private key (or seed) always comes from an environment variable, never from code.
 
+A deployed Safe can pay too, from its own address and balance. The Safe account of `@tetherto/wdk-wallet-evm-erc-4337` (tested with `1.0.0-beta.30`) has the three methods: its owner signs for the Safe (ERC-1271), and signing needs no bundler.
+
+```js
+import WalletManagerEvmErc4337 from '@tetherto/wdk-wallet-evm-erc-4337'
+
+const wallet = new WalletManagerEvmErc4337(process.env.SAFE_OWNER_SEED_PHRASE, {
+  chainId: 84532,
+  provider: process.env.RPC_URL,
+  safeModulesVersion: '0.3.0',
+  safeAddresses: { "0'/0/0": process.env.SAFE_ADDRESS }
+})
+const account = await wallet.getAccount(0) // getAddress() is the Safe
+```
+
 ### 2. The client
 
 ```js
@@ -278,7 +292,7 @@ Call it again with the same `paymentId`: it returns the stored result and signs 
 - The native entry skips both policies in one documented setup: a WDK middleware registered before `WdkPolicies.attach` that returns a new object instead of modifying the account. See the [`wdk-policies` README](https://github.com/SpaceUY/wdk-policies#x402-payments).
 - The daily budget trusts whoever calls `authorizePayment`: each payment is booked on the UTC day of the intent's `validAfter`, which that caller provides. `client.fetch` takes it from the device clock.
 - One signature per `paymentId`, per store: a new `paymentId` pays again, and separate stores do not see each other.
-- Only plain key accounts (EOAs) were tested. Smart accounts (ERC-4337) were not.
+- Tested accounts: EOAs, and a deployed 1-of-1 Safe through `@tetherto/wdk-wallet-evm-erc-4337`, standalone and on WDK Core with policies (Base Sepolia, test USDC). Undeployed Safes, multi-owner Safes, delegation and other smart accounts were not tested.
 - `https://sepolia.base.org` answers `eth_getLogs` only for ranges of up to 200 blocks, below the default `lookbackBlocks`. With it, a `pending` payment whose authorization was used stays `pending` until it is reconciled with an RPC that allows the range.
 
 ## License

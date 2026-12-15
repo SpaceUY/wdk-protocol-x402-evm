@@ -199,6 +199,6 @@ node --env-file=<file with SAFE_OWNER_SEED_PHRASE and SAFE_ADDRESS> safe-sign.mj
 | `transferWithAuthorization` with the `v,r,s` overload from the Safe, simulated with `eth_call` | OK |
 | Denying policy | 0 signatures on the owner's signer |
 
-### Not verified yet
+### Hosted facilitator [run, real payments]
 
-- **Hosted facilitator.** Its version is not published. Only the real payment (S2), with its `Transfer` from the Safe, proves it.
+Its version is not published, so it was checked with real payments: on 2026-12-15 the hosted facilitator (`https://x402.org/facilitator`) settled four payments of 0.02 USDC from this Safe, two standalone (S2) and two on WDK Core with policies (S3). Each one is a USDC `Transfer` from the Safe, sent with the `v,r,s` overload. The hashes are on the [`wdk-x402-demo` evidence page](https://github.com/SpaceUY/wdk-x402-demo/blob/main/docs/evidence.md). The supported accounts are summarized in the README, under "Supported accounts".
