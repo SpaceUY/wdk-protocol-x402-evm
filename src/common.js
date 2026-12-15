@@ -10,11 +10,14 @@ export const CLOCK_SKEW_SECONDS = 600
 export const sameAddress = (/** @type {string} */ a, /** @type {string} */ b) => a.toLowerCase() === b.toLowerCase()
 
 /**
- * A limit that is not a bigint compares as never exceeded and switches the cap off, so it fails at startup.
+ * A limit of the wrong type compares as never exceeded and switches the cap off, so it fails at startup.
  * @param {import('./types.js').Rules} rules
  * @param {import('./types.js').BudgetConfig} budget
  */
 export function assertLimits (rules, budget) {
+  if (!Number.isSafeInteger(rules?.maxValiditySeconds) || rules.maxValiditySeconds <= 0) {
+    throw new PaymentError('INVALID_CONFIG', 'rules.maxValiditySeconds must be a whole number of seconds above 0')
+  }
   for (const [name, limits] of [['rules.maxPerPayment', rules?.maxPerPayment], ['budget.dailyLimits', budget?.dailyLimits]]) {
     if (limits === null || typeof limits !== 'object') throw new PaymentError('INVALID_CONFIG', `${name} must map each asset to a limit`)
     for (const [asset, limit] of Object.entries(limits)) {

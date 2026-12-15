@@ -1,5 +1,5 @@
 /**
- * A limit that is not a bigint compares as never exceeded and switches the cap off, so it fails at startup.
+ * A limit of the wrong type compares as never exceeded and switches the cap off, so it fails at startup.
  * @param {import('./types.js').Rules} rules
  * @param {import('./types.js').BudgetConfig} budget
  */
