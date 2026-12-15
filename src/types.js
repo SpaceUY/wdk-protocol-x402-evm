@@ -128,6 +128,8 @@
 
 /**
  * Owned by the app. Every transition is atomic and idempotent.
+ * `reservePending` is one atomic step: look up the key, check the limits and insert if absent
+ * (e.g. a unique key on budgetId + paymentId), so simultaneous calls with the same key get exactly one `won`.
  * @typedef {Object} SpendStore
  * @property {(key: SpendKey) => Promise<SpendEntry | null>} get
  * @property {(query: { payer: string, network: NetworkId, asset: string }) => Promise<bigint>} getReserved Open reservations, including previous days.
