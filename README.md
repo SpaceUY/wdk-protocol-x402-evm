@@ -478,6 +478,24 @@ npm run build:types   # regenerates types/ with tsc
 
 What was run, on which runtimes and against which network is in [docs/verification.md](docs/verification.md).
 
+## Supported accounts
+
+The module asks the account for `getAddress`, `getTokenBalance` and `signTypedData`, takes the payer from `getAddress()` and treats the signature as opaque hex. It does not assume how an account signs: whether the signature is accepted is up to the token and the facilitator. This is what was validated end to end, all on Base Sepolia (`eip155:84532`) with test USDC, x402 v2 `exact` + EIP-3009 and the facilitator `https://x402.org/facilitator`. For the Safe, that combination is the whole supported scope:
+
+| Account | Standalone | Native on WDK Core | `WdkPolicies` on Core |
+|---|---|---|---|
+| EOA: `viem` private-key account | Real payments | — | — |
+| EOA: `wdk-wallet-evm` account from a seed | — | Real payments, without policies | Controlled cases |
+| Safe 1-of-1, deployed, through `@tetherto/wdk-wallet-evm-erc-4337` `1.0.0-beta.30` | Real payments | Real payments, with policies | Real run (governance preflight) and controlled cases |
+
+"Real payments" means two settled payments of 0.02 USDC and a third attempt blocked with `DAILY_BUDGET_EXCEEDED` before signing. "Controlled cases" means the native cases of the demo, with a simulated seller: policy vetoes on `authorizePayment` and `signTypedData` end with zero signatures. For the Safe, the calls were counted at the owner's key.
+
+The [`wdk-x402-demo` evidence page](https://github.com/SpaceUY/wdk-x402-demo/blob/main/docs/evidence.md) lists the transaction hashes. Each Safe payment is a USDC `Transfer` from the Safe's own address and balance, sent by the facilitator with `transferWithAuthorization`.
+
+How a Safe pays: `getAddress()` is the Safe, so the authorization is from the Safe. `signTypedData()` has the owner sign a `SafeMessage` over the EIP-712 hash, which the Safe accepts through `isValidSignature` (ERC-1271), and USDC checks it that way when the facilitator settles. The owner needs no USDC and no ETH, and signing does not use the bundler. The compatibility check is in [docs/compat.md](docs/compat.md).
+
+Not validated, so not supported yet: Safes that are not deployed (their signatures are ERC-6492), Safes with more than one owner or a threshold above 1, delegation, other smart accounts, and Safes on other networks or assets.
+
 ## Limitations
 
 <table>
@@ -503,7 +521,7 @@ What was run, on which runtimes and against which network is in [docs/verificati
   </tr>
   <tr>
     <td valign="top"><strong>Accounts</strong></td>
-    <td>Only plain key accounts (EOAs) were tested: a <code>viem</code> private-key account and a <code>wdk-wallet-evm</code> account from a seed. Smart accounts (ERC-4337) were not tested.</td>
+    <td>EOAs and a deployed 1-of-1 Safe were tested; how each was validated (standalone, native, with policies) is in <a href="#supported-accounts">Supported accounts</a>. Undeployed Safes, multi-owner Safes, delegation and other smart accounts were not.</td>
   </tr>
   <tr>
     <td valign="top"><strong>Forks not published</strong></td>
@@ -558,6 +576,7 @@ What was run, on which runtimes and against which network is in [docs/verificati
 | `@tetherto/wdk` (fork) | `1.0.0-beta.24` |
 | `@tetherto/wdk-policies` (fork) | `1.0.0-beta.3` |
 | `@tetherto/wdk-wallet-evm` (npm) | `1.0.0-beta.29` |
+| `@tetherto/wdk-wallet-evm-erc-4337` (npm, tested for Safe accounts; not a dependency) | `1.0.0-beta.30` |
 
 ## Team
 
