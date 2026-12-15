@@ -140,3 +140,65 @@ Solo `src/client/x402-codec.js` importa `@x402/*`. Cambiar de SDK toca solo ese 
 - **402 real de un vendedor.** Los tests usan un 402 armado con el codificador del propio SDK. Falta probarlo contra la API vendedora real (B3) y el facilitador público.
 - **Direcciones sin checksum.** El SDK las pasa por `getAddress` de viem; el codec las envía tal como vienen del intent. La firma no depende de las mayúsculas, pero hay que confirmar en Base Sepolia (J1) que el facilitador acepta el payload.
 - **Bare.** `@x402/core` depende de `zod`. No se probó en Bare.
+
+## Safe as the paying account (S1)
+
+Date: 2026-12-15.
+Question: can a WDK Safe account (`@tetherto/wdk-wallet-evm-erc-4337`) pay x402 `exact` + EIP-3009 from its own address, and does a policy block it before the owner's signer runs?
+Marks: **[run]** = the code was run and the result observed. **[not verified]** = still to be tested.
+
+### Pinned versions
+
+`@tetherto/wdk-wallet-evm-erc-4337` `1.0.0-beta.30` is added in `compat/`. Its dependencies are the ones already pinned: `@tetherto/wdk-wallet` `1.0.0-beta.28` (one copy in the tree), `@tetherto/wdk-wallet-evm` `1.0.0-beta.29` and `ethers` `6.17.0`.
+
+`1.0.0-beta.26` does not work here: it depends on `@tetherto/wdk-wallet` `1.0.0-beta.25` and `@tetherto/wdk-wallet-evm` `1.0.0-beta.26`, so there would be two copies of `wdk-wallet` next to the forks. It also lacks the `safeAddress` option, which lets the account use a Safe that is already deployed.
+
+### How the Safe account signs
+
+- `getAddress()` returns the Safe's address, not the owner's. That is the `from` of the authorization.
+- `signTypedData()` has the owner sign a `SafeMessage(bytes message)` over the EIP-712 hash, in the Safe's own domain (`chainId`, `verifyingContract`). This is what the Safe's `isValidSignature` (ERC-1271) checks.
+- With the Safe deployed, the signature is the owner's: 65 bytes. Undeployed, it is wrapped in ERC-6492.
+- Signing reads the network (whether the Safe is deployed and, with `safeAddress`, whether the signer is an owner). It does not use the bundler.
+
+### Results with a throwaway seed [run]
+
+Script: `compat/safe-sign.mjs`. It reads Base Sepolia through a public RPC and sends no transactions.
+
+```bash
+cd compat
+npm ci --ignore-scripts
+node safe-sign.mjs   # prints a report and "S1 OK"
+```
+
+| Criterion | Result |
+|---|---|
+| The Safe account has `getAddress`, `getTokenBalance` and `signTypedData` (`X402Account`) | All three exist |
+| The payer is the Safe, not the owner | Yes |
+| With an allowing policy, the owner signs once | 1 signature on `SeedSignerEvm`; the inner signature recovers to the owner over the `SafeMessage` |
+| Undeployed Safe | ERC-6492 signature of 960 bytes (out of scope) |
+| With a denying policy | **0 signatures** on the owner's signer; `PolicyViolationError` with `ruleName: deny-all-signatures` |
+
+### Facilitator and USDC side [run, read-only]
+
+- `@x402/evm` 2.33.0 checks the signature with the payer's `isValidSignature` when its address has code, and with `ecrecover` when it does not. With a 65-byte signature it settles through the `transferWithAuthorization(..., uint8 v, bytes32 r, bytes32 s)` overload.
+- The Base Sepolia USDC (`0x036C…CF7e`, implementation `0xd74c…c5b5`, `version()` = `2`) has both overloads, `v,r,s` and `bytes`. This version checks the signature through ERC-1271 when `from` is a contract.
+
+### Results with a deployed Safe [run, read-only]
+
+1-of-1 test Safe on Base Sepolia, deployed with `compat/deploy-safe.mjs`. That script sends, from the owner, the factory call WDK puts in its ERC-6492 signatures, so the Safe lands at the address the WDK account predicts. Result: Safe 1.4.1, threshold 1, fallback handler `0x75cf…c226` (the 4337 module v0.3.0). Run with `SAFE_ADDRESS` set, which also exercises the owner check of `safeAddress`.
+
+```bash
+cd compat
+node --env-file=<file with SAFE_OWNER_SEED_PHRASE and SAFE_ADDRESS> safe-sign.mjs   # "S1 OK"
+```
+
+| Criterion | Result |
+|---|---|
+| Signature of the deployed Safe | 65 bytes, no ERC-6492 wrapper; 1 signature on the owner's signer |
+| `isValidSignature(EIP-712 hash, signature)` on the Safe | `0x1626ba7e` (valid through ERC-1271) |
+| `transferWithAuthorization` with the `v,r,s` overload from the Safe, simulated with `eth_call` | OK |
+| Denying policy | 0 signatures on the owner's signer |
+
+### Not verified yet
+
+- **Hosted facilitator.** Its version is not published. Only the real payment (S2), with its `Transfer` from the Safe, proves it.
