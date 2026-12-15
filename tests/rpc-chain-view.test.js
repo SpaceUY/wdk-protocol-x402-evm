@@ -126,6 +126,19 @@ describe('getConfirmedTimestamp', () => {
   })
 })
 
+describe('confirmed block across calls', () => {
+  test('a node that answers an older head does not move the confirmed block back', async () => {
+    const node = createNode()
+    const view = viewOver(node)
+
+    await view.getConfirmedTimestamp(NETWORK)
+    node.state.latest -= 2
+    await view.isAuthorizationUsed({ network: NETWORK, contract: USDC, payer: PAYER, nonce: NONCE })
+
+    expect(node.requests.find((request) => request.method === 'eth_call').params[1]).toBe(CONFIRMED_HEX)
+  })
+})
+
 describe('findTransfer by nonce', () => {
   test('finds the tx through the AuthorizationUsed log and confirms the matching transfer', async () => {
     const node = createNode()
