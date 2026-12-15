@@ -215,6 +215,15 @@ describe('selectFundedOption', () => {
       expect(result).toMatchObject({ status: 'selected', option: good })
     })
 
+    test('discards an offer whose token or recipient is not 0x and 40 hex characters, and keeps the others', async () => {
+      const { networks } = wallet({ [BASE_SEPOLIA]: { [USDC.toLowerCase()]: 100_000n } })
+      const good = option()
+
+      const result = await select({ networks, options: [option({ payTo: '0X' + PAY_TO.slice(2) }), option({ asset: '0X' + USDC.slice(2) }), good] })
+
+      expect(result).toMatchObject({ status: 'selected', option: good })
+    })
+
     test('does not read any balance when no offer is compatible', async () => {
       const { networks, accounts } = wallet({ [BASE_SEPOLIA]: { [USDC.toLowerCase()]: 100_000n } })
 
@@ -224,11 +233,11 @@ describe('selectFundedOption', () => {
     })
   })
 
-  test('compares token and recipient addresses ignoring case', async () => {
+  test('compares addresses ignoring case and pays the recipient as the allowlist spells it', async () => {
     const { networks } = wallet({ [BASE_SEPOLIA]: { [USDC.toLowerCase()]: 100_000n } })
-    const offer = option({ asset: USDC.toLowerCase(), payTo: PAY_TO.toLowerCase() })
+    const offer = option({ asset: USDC.toLowerCase(), payTo: '0x' + PAY_TO.slice(2).toUpperCase() })
 
-    await expect(select({ networks, options: [offer] })).resolves.toMatchObject({ status: 'selected', option: offer })
+    await expect(select({ networks, options: [offer] })).resolves.toMatchObject({ status: 'selected', option: { ...offer, payTo: PAY_TO } })
   })
 
   test('a failing balance read is an infra error, not a rejection', async () => {

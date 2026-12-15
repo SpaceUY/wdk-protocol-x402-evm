@@ -15,20 +15,25 @@ import { PaymentError } from '../errors.js'
  *   | { status: 'rejected', error: PaymentError }} SelectionResult
  */
 
+// Signers reject other spellings (wrong checksum, `0X`), and by then the budget is already reserved.
+const isAddress = (/** @type {string} */ value) => /^0x[0-9a-fA-F]{40}$/.test(value)
+
 /**
- * The catalog asset of a usable offer, or the error that says why the offer is discarded.
+ * The catalog asset of a usable offer and the offer with its recipient as the allowlist spells it,
+ * or the error that says why the offer is discarded.
  * @param {X402Option} option
  * @param {{ networks: NetworkConfig[], assets: AssetInfo[], rules: Rules }} context
- * @returns {AssetInfo | PaymentError}
+ * @returns {{ asset: AssetInfo, option: X402Option } | PaymentError}
  */
 function assetOrDiscard (option, { networks, assets, rules }) {
   if (option.scheme !== 'exact') return new PaymentError('UNSUPPORTED_SCHEME', `Scheme ${option.scheme} is not supported`)
   if (!networks.some(({ network }) => network === option.network)) {
     return new PaymentError('NO_FUNDED_NETWORK', `Network ${option.network} is not configured`)
   }
-  const asset = assets.find(({ network, contract }) => network === option.network && sameAddress(contract, option.asset))
+  const asset = isAddress(option.asset) && assets.find(({ network, contract }) => network === option.network && sameAddress(contract, option.asset))
   if (!asset) return new PaymentError('UNSUPPORTED_ASSET', `Token ${option.asset} is not in the catalog for ${option.network}`)
-  if (!rules.allowedRecipients.some((recipient) => sameAddress(recipient, option.payTo))) {
+  const payTo = isAddress(option.payTo) && rules.allowedRecipients.find((recipient) => sameAddress(recipient, option.payTo))
+  if (!payTo) {
     return new PaymentError('RECIPIENT_NOT_ALLOWED', `Recipient ${option.payTo} is not allowed`)
   }
   const limit = rules.maxPerPayment[asset.logicalAsset]
@@ -42,7 +47,7 @@ function assetOrDiscard (option, { networks, assets, rules }) {
   if (option.maxTimeoutSeconds > rules.maxValiditySeconds) {
     return new PaymentError('AUTHORIZATION_TOO_LONG', `The offer asks for ${option.maxTimeoutSeconds}s of validity, the maximum is ${rules.maxValiditySeconds}s`)
   }
-  return asset
+  return { asset, option: { ...option, payTo } }
 }
 
 /**
@@ -57,7 +62,7 @@ export async function selectFundedOption ({ options, networks, assets, rules, st
   for (const option of options) {
     const verdict = assetOrDiscard(option, { networks, assets, rules })
     if (verdict instanceof PaymentError) discarded.push(verdict)
-    else candidates.push({ option, asset: verdict })
+    else candidates.push(verdict)
   }
   if (!candidates.length) {
     return { status: 'rejected', error: discarded[0] ?? new PaymentError('NO_FUNDED_NETWORK', 'The offer has no payment options') }
