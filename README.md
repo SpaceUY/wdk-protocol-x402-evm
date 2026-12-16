@@ -500,7 +500,7 @@ The module asks the account for `getAddress`, `getTokenBalance` and `signTypedDa
 
 The [`wdk-x402-demo` evidence page](https://github.com/SpaceUY/wdk-x402-demo/blob/main/docs/evidence.md) lists the transaction hashes. Each Safe payment is a USDC `Transfer` from the Safe's own address and balance, sent by the facilitator with `transferWithAuthorization`.
 
-How a Safe pays: `getAddress()` is the Safe, so the authorization is from the Safe. `signTypedData()` has the owner sign a `SafeMessage` over the EIP-712 hash, which the Safe accepts through `isValidSignature` (ERC-1271), and USDC checks it that way when the facilitator settles. The owner needs no USDC and no ETH, and signing does not use the bundler. The compatibility check is in [docs/compat.md](docs/compat.md).
+How a Safe pays: `getAddress()` is the Safe, so the authorization is from the Safe. `signTypedData()` has the owner sign a `SafeMessage` over the EIP-712 hash, which the Safe accepts through `isValidSignature` (ERC-1271), and USDC checks it that way when the facilitator settles. The owner needs no USDC and no ETH, and signing does not use the bundler. The Safe payments on Base Sepolia are in the demo's [evidence page](https://github.com/SpaceUY/wdk-x402-demo/blob/main/docs/evidence.md).
 
 Not validated, so not supported yet: Safes that are not deployed (their signatures are ERC-6492), Safes with more than one owner or a threshold above 1, delegation, other smart accounts, and Safes on other networks or assets.
 
