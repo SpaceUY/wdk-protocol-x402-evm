@@ -1,7 +1,7 @@
 // Owner: Dev 2 (B2). Consumed by: client (Dev 2).
 // The authorizer (Dev 1) is the source of truth for the rules; this only picks, so it never replaces those checks.
 
-import { sameAddress } from '../common.js'
+import { isAddress, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').NetworkConfig} NetworkConfig */
@@ -14,9 +14,6 @@ import { PaymentError } from '../errors.js'
  * @typedef {{ status: 'selected', option: X402Option, asset: AssetInfo, payer: string, observedBalance: bigint }
  *   | { status: 'rejected', error: PaymentError }} SelectionResult
  */
-
-// Signers reject other spellings (wrong checksum, `0X`), and by then the budget is already reserved.
-const isAddress = (/** @type {string} */ value) => /^0x[0-9a-fA-F]{40}$/.test(value)
 
 /**
  * The catalog asset of a usable offer and the offer with its recipient as the allowlist spells it,
