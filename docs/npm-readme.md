@@ -166,7 +166,7 @@ Every limit is checked **before** the account is asked to sign, so a denial neve
 
 | Status | Meaning | Fields |
 |---|---|---|
-| `settled` | From `client.fetch`: the seller's receipt reports success for this network and payer (not looked up on chain). From `payments.reconcile`: the chain shows the authorization used and a matching transfer. | `paymentId`, `payment`, `txHash`, `response` (the seller's answer, only when this call did the paying) |
+| `settled` | From `client.fetch`: the seller's receipt reports success for this network and payer (not looked up on chain), with a `txHash` of `0x` and 64 hex or none; any other `txHash` leaves it `pending`. Its evidence has `source: 'seller'`. From `payments.reconcile`: the chain shows the authorization used and a matching transfer, with `source: 'chain'`. | `paymentId`, `payment`, `txHash`, `response` (the seller's answer, only when this call did the paying) |
 | `rejected` | Rejected before signing. Nothing was signed or spent. | `paymentId`, `error` (a `PaymentError` with a `code`) |
 | `pending` | The money may have moved. Do not pay again: [reconcile](#uncertain-payments-and-reconcile). | `paymentId`, `reason` |
 | `released` | The reservation was released, with the evidence that closed it. If the payer canceled the authorization on chain, it is released once it expires, with `detail: 'canceled_by_payer'` and the cancel's `txHash`. | `paymentId`, `evidence` |
@@ -206,6 +206,8 @@ if (result.status === 'pending') {
 
 `reconcile` asks the chain: was the authorization used (EIP-3009 `authorizationState`)? Is there a matching transfer from the payer to the recipient for that amount? Has the authorization expired, by the **chain's** timestamp and not your clock? Only evidence closes a payment: local time, a negative answer from the seller or an RPC error never release a reservation. It is called by `paymentId` (it does not run by itself at startup), and the log search covers the last `lookbackBlocks` blocks (50,000 by default, about a day on Base), newest first, in pages of `logPageBlocks` (200 by default); an older payment stays `pending`. An authorization the payer canceled on chain (EIP-3009 `cancelAuthorization`) stays `pending` until it expires, then is released.
 
+`reconcile` also verifies a `settled` payment whose evidence is not from the chain (`source: 'seller'` or none). It finds the transfer by the nonce, within the same `lookbackBlocks`, not by the seller's `txHash`, which could point to another transfer with the same payer, recipient and amount. If the chain confirms it, the evidence becomes the chain's (`source: 'chain'`, its `txHash`), with no new event. Otherwise the payment stays as it was: `settled` with the seller's evidence, never released. Each call searches again, so a receipt older than `lookbackBlocks` costs up to `lookbackBlocks / logPageBlocks` log requests per `reconcile`.
+
 The `reason` of a `pending` result says why. The store keeps the last one (`notePending`), so a retry with the same `paymentId` returns it.
 
 ## The spend store
@@ -220,6 +222,7 @@ The store keeps the budget, the reservations and the result of each attempt. `cr
 | `confirm(key, evidence)` | `pending` → `settled`. |
 | `release(key, evidence)` | `pending` → `rejected` or `released`, by `evidence.kind`. |
 | `notePending(key, reason)` | Save why a `pending` entry is still pending (the last one replaces it). A closed entry is returned as it is; an unknown key throws. |
+| `verifySettlement(key, evidence)` | A `settled` entry whose evidence is not `source: 'chain'` takes the given evidence (a `settlement` with `source: 'chain'`). Any other entry is returned as it is; an unknown key throws. A store without it still works: the settlement stays unverified. |
 
 Every transition must be atomic and idempotent: two parallel attempts for the same payment must produce one winner, and only the winner reaches the signer. The full types (`SpendEntry`, `Evidence`, `ReserveResult`) ship with the package and are exported from its entry point (`import('@space-uy/wdk-protocol-x402-evm').SpendStore`).
 

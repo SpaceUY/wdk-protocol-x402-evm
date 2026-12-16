@@ -85,6 +85,7 @@
  * @property {string} [txHash]
  * @property {string} [code] A PaymentErrorCode when kind is 'rejected_before_signing'.
  * @property {string} [detail]
+ * @property {'seller' | 'chain'} [source] Only on settlement: the seller's receipt, or the chain. Without it, the settlement is not verified on-chain.
  */
 
 /**
@@ -138,6 +139,7 @@
  * @property {(key: SpendKey, evidence: Evidence) => Promise<SpendEntry>} confirm pending -> settled
  * @property {(key: SpendKey, evidence: Evidence) => Promise<SpendEntry>} release pending -> rejected | released, by evidence.kind
  * @property {(key: SpendKey, reason: string) => Promise<SpendEntry>} notePending Records why a pending attempt is still pending. A closed entry is returned as it is.
+ * @property {(key: SpendKey, evidence: Evidence) => Promise<SpendEntry>} verifySettlement settled without source 'chain' -> same status, evidence replaced by the chain's (source 'chain'). Any other entry is returned as it is.
  */
 
 /**

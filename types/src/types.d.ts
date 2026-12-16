@@ -124,6 +124,10 @@ export type Evidence = {
      */
     code?: string;
     detail?: string;
+    /**
+     * Only on settlement: the seller's receipt, or the chain. Without it, the settlement is not verified on-chain.
+     */
+    source?: "seller" | "chain";
 };
 /**
  * What the store persists per attempt.
@@ -210,6 +214,10 @@ export type SpendStore = {
      * Records why a pending attempt is still pending. A closed entry is returned as it is.
      */
     notePending: (key: SpendKey, reason: string) => Promise<SpendEntry>;
+    /**
+     * settled without source 'chain' -> same status, evidence replaced by the chain's (source 'chain'). Any other entry is returned as it is.
+     */
+    verifySettlement: (key: SpendKey, evidence: Evidence) => Promise<SpendEntry>;
 };
 export type PaymentEvent = {
     type: "rejected" | "signed" | "pending" | "settled" | "released";

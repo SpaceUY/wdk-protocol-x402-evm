@@ -345,7 +345,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 
 | Status | Meaning |
 | --- | --- |
-| `settled` | From `client.fetch`: the seller's receipt reports success for the payment's network and payer, and `txHash` comes from it; the module does not look it up on chain. From `payments.reconcile`: the chain shows the authorization used and a matching transfer. |
+| `settled` | From `client.fetch`: the seller's receipt reports success for the payment's network and payer, and `txHash` comes from it; the module does not look it up on chain. A `txHash` that is not `0x` and 64 hex leaves the payment `pending`. The evidence has `source: 'seller'`. From `payments.reconcile`: the chain shows the authorization used and a matching transfer (`source: 'chain'`). `reconcile` on a payment settled by the seller verifies it on chain: if the chain confirms it, the evidence becomes the chain's; if not, it stays as it was and is never released. |
 | `rejected` | Rejected before signing, with a `PaymentErrorCode`. |
 | `pending` | The money may have moved: reconcile it before paying again. |
 | `released` | The reservation was released, with the evidence that closed it. If the payer canceled the authorization on-chain, it is released once it expires, with `detail: 'canceled_by_payer'` and the cancel's `txHash`. |

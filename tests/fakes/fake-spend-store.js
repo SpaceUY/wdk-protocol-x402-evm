@@ -53,6 +53,14 @@ export function createFakeSpendStore (reservations = []) {
       const next = { ...entry, reason }
       entries.set(entryKey(key), next)
       return next
+    },
+    verifySettlement: async (key, evidence) => {
+      const entry = entries.get(entryKey(key))
+      if (!entry) throw new Error('No such entry')
+      if (entry.status !== 'settled' || entry.evidence?.source === 'chain') return entry
+      const next = { ...entry, evidence }
+      entries.set(entryKey(key), next)
+      return next
     }
   }
 }
