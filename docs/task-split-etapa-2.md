@@ -2,6 +2,8 @@
 
 Fuente: `WDK_x402_Especificacion_Tecnica_Implementacion.md`, secciones 3, 4 y 5. Este documento reparte la **Etapa 2** (integración nativa en los forks de WDK) entre **Dev 1** y **Dev 2**. La Etapa 1 está en `docs/task-split.md` y sus tareas ya están hechas.
 
+> **Nota (versión 0.2.0).** Desde que se publicó `0.2.0`, la demo instala el módulo desde npm. Se borró `scripts/install-module.js`, y `install:forks` empaqueta solo los tres forks. Las menciones de este plan a `install-module.js` o al módulo instalado desde tarballs describen cómo se hizo la Etapa 2.
+
 ## 1. Decisiones tomadas
 
 Ya están aceptadas. Si alguna tiene que cambiar, se cambia primero el contrato (`wdk-wallet/src/protocols/x402-protocol.js`, `src/types.js`, `src/errors.js`) y se avisa al otro dev.
