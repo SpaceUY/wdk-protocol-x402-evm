@@ -14,5 +14,6 @@ export type SpendKey = import("../types.js").SpendKey;
 export type SpendStore = import("../types.js").SpendStore;
 export type SpendEntry = import("../types.js").SpendEntry;
 export type ChainView = import("../types.js").ChainView;
+export type Evidence = import("../types.js").Evidence;
 export type PaymentEvent = import("../types.js").PaymentEvent;
 export type PaymentResult = import("../types.js").PaymentResult;

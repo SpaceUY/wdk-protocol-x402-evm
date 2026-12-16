@@ -266,7 +266,7 @@ export type ChainView = {
         nonce: string;
     }) => Promise<boolean>;
     /**
-     * Transfer evidence matching payer, recipient and amount.
+     * Transfer evidence matching payer, recipient and amount. `canceled`: the payer canceled the authorization (EIP-3009 AuthorizationCanceled); never true with `matches`.
      */
     findTransfer: (q: {
         network: NetworkId;
@@ -278,6 +278,7 @@ export type ChainView = {
         txHash?: string;
     }) => Promise<{
         matches: boolean;
+        canceled?: boolean;
         txHash?: string;
     }>;
     /**

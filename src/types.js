@@ -165,7 +165,7 @@
  * Read-only chain access used to settle or release an uncertain attempt.
  * @typedef {Object} ChainView
  * @property {(q: { network: NetworkId, contract: string, payer: string, nonce: string }) => Promise<boolean>} isAuthorizationUsed EIP-3009 `authorizationState`.
- * @property {(q: { network: NetworkId, contract: string, payer: string, payTo: string, amount: bigint, nonce: string, txHash?: string }) => Promise<{ matches: boolean, txHash?: string }>} findTransfer Transfer evidence matching payer, recipient and amount.
+ * @property {(q: { network: NetworkId, contract: string, payer: string, payTo: string, amount: bigint, nonce: string, txHash?: string }) => Promise<{ matches: boolean, canceled?: boolean, txHash?: string }>} findTransfer Transfer evidence matching payer, recipient and amount. `canceled`: the payer canceled the authorization (EIP-3009 AuthorizationCanceled); never true with `matches`.
  * @property {(network: NetworkId) => Promise<number>} getConfirmedTimestamp Unix seconds at the configured confirmation level. Never the local clock.
  */
 

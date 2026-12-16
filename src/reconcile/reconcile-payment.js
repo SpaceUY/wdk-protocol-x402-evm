@@ -6,30 +6,39 @@ import { resultOf } from '../client/payment-result.js'
 /** @typedef {import('../types.js').SpendStore} SpendStore */
 /** @typedef {import('../types.js').SpendEntry} SpendEntry */
 /** @typedef {import('../types.js').ChainView} ChainView */
+/** @typedef {import('../types.js').Evidence} Evidence */
 /** @typedef {import('../types.js').PaymentEvent} PaymentEvent */
 /** @typedef {import('../types.js').PaymentResult} PaymentResult */
+
+/** `detail` of the release evidence when the payer canceled the authorization on-chain. */
+const CANCELED_BY_PAYER = 'canceled_by_payer'
 
 /**
  * What the chain says about a pending entry. Only the error name of a failed read is kept: its message can carry the RPC URL.
  * @param {SpendEntry} entry
  * @param {ChainView} chain
- * @returns {Promise<{ outcome: 'settled', txHash?: string } | { outcome: 'expired' } | { outcome: 'pending', reason: string }>}
+ * @returns {Promise<{ outcome: 'settled', txHash?: string } | { outcome: 'expired', evidence: Evidence } | { outcome: 'pending', reason: string }>}
  */
 async function readChain (entry, chain) {
   const { network, contract, payer, payTo, amount, nonce, validBefore } = entry
   const authorization = { network, contract, payer, nonce }
+  const expired = async () => (await chain.getConfirmedTimestamp(network)) > validBefore
   try {
     let used = await chain.isAuthorizationUsed(authorization)
     if (!used) {
-      const confirmedAt = await chain.getConfirmedTimestamp(network)
-      if (!(confirmedAt > validBefore)) return { outcome: 'pending', reason: 'The authorization has not expired at the confirmed block yet' }
+      if (!(await expired())) return { outcome: 'pending', reason: 'The authorization has not expired at the confirmed block yet' }
       // The nonce is read again after the clock: a transfer in between would otherwise be released as unused.
       used = await chain.isAuthorizationUsed(authorization)
-      if (!used) return { outcome: 'expired' }
+      if (!used) return { outcome: 'expired', evidence: { kind: 'expired_unsettled' } }
     }
 
     const knownTx = entry.evidence?.txHash
     const transfer = await chain.findTransfer({ network, contract, payer, payTo, amount, nonce, txHash: knownTx })
+    if (transfer.canceled) {
+      // A canceled nonce can never transfer; it is released once expired, so the evidence stays true.
+      if (!(await expired())) return { outcome: 'pending', reason: 'The authorization was canceled by the payer and has not expired at the confirmed block yet' }
+      return { outcome: 'expired', evidence: { kind: 'expired_unsettled', txHash: transfer.txHash, detail: CANCELED_BY_PAYER } }
+    }
     if (!transfer.matches) return { outcome: 'pending', reason: 'The authorization is used but no matching transfer was found' }
     return { outcome: 'settled', txHash: transfer.txHash ?? knownTx }
   } catch (error) {
@@ -57,7 +66,7 @@ export async function reconcilePayment ({ key, store, chain, emit }) {
     return resultOf(closed)
   }
   if (seen.outcome === 'expired') {
-    const closed = await store.release(key, { kind: 'expired_unsettled' })
+    const closed = await store.release(key, seen.evidence)
     await emit({ type: 'released', paymentId, network, assetId, amount })
     return resultOf(closed)
   }
