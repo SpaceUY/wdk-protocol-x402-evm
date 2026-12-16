@@ -137,8 +137,8 @@ Amounts are `bigint` in minimum units (6 decimals for USDC: `20_000n` is 0.02), 
 |---|---|---|
 | `networks` | yes | `[{ network, getAccount }]`, in order of preference. `network` is a CAIP-2 id such as `'eip155:84532'`. `getAccount()` resolves to the account of step 1. |
 | `assets` | yes | The tokens it may pay with: an array of `AssetInfo`. `ASSET_CATALOG` has USDC on Base Sepolia. See [Assets and networks](#assets-and-networks). |
-| `rules.allowedOrigins` | yes | Origins the app may pay, written exactly as `new URL(url).origin` (lowercase, no path, no trailing slash). Anything else throws at creation, so a typo cannot silently deny every payment. |
-| `rules.allowedRecipients` | yes | Addresses that may receive the money (`payTo` of the offer). |
+| `rules.allowedOrigins` | yes | An array of origins the app may pay, written exactly as `new URL(url).origin` (lowercase, no path, no trailing slash). Anything else throws at creation, so a typo cannot silently deny every payment. `client.fetch` checks the origin of the parsed URL and sends both requests to its normalized form (`new URL(url).href`). |
+| `rules.allowedRecipients` | yes | An array of `0x` addresses (40 hex) that may receive the money (`payTo` of the offer). Anything else throws `INVALID_CONFIG` at creation. An empty array pays no one. |
 | `rules.maxPerPayment` | yes | Cap per payment, by logical asset: `{ USDC: 20_000n }`. A `bigint` of 0 or more; anything else throws `INVALID_CONFIG` at creation. |
 | `rules.maxValiditySeconds` | yes | Longest authorization the module will sign. An offer that asks for more is rejected with `AUTHORIZATION_TOO_LONG`. |
 | `budget.id` | yes | A stable name for the scope of this budget (an agent, a user, a client). Payments and budget are tracked per `budget.id`. |
@@ -188,7 +188,7 @@ Known denials are `rejected` results with a `PaymentErrorCode`. Anything unexpec
 | `INTENT_MISMATCH` | What would be signed differs from what was validated. A fail-closed check. |
 | `POLICY_DENIED` | A WDK Core policy denied it (native entry only). |
 | `PROTOCOL_UNAVAILABLE` | The protocol is not registered on the account (native entry only). |
-| `INVALID_CONFIG` | A limit in `rules.maxPerPayment` or `budget.dailyLimits` is not a `bigint` of 0 or more. Thrown by `createX402Client` and `X402ProtocolEvm` when they are created, not returned as a result. |
+| `INVALID_CONFIG` | A limit in `rules.maxPerPayment` or `budget.dailyLimits` is not a `bigint` of 0 or more, `rules.maxValiditySeconds` is not a whole number above 0, `rules.allowedRecipients` is not an array of `0x` addresses, or `rules.allowedOrigins` is not an array. Thrown by `createX402Client` and `X402ProtocolEvm` when they are created, not returned as a result. |
 
 ## Uncertain payments and `reconcile`
 
@@ -205,6 +205,8 @@ if (result.status === 'pending') {
 ```
 
 `reconcile` asks the chain: was the authorization used (EIP-3009 `authorizationState`)? Is there a matching transfer from the payer to the recipient for that amount? Has the authorization expired, by the **chain's** timestamp and not your clock? Only evidence closes a payment: local time, a negative answer from the seller or an RPC error never release a reservation. It is called by `paymentId` (it does not run by itself at startup), and the log search covers the last `lookbackBlocks` blocks (50,000 by default, about a day on Base); an older payment stays `pending`.
+
+The `reason` of a `pending` result says why. The store keeps the last one (`notePending`), so a retry with the same `paymentId` returns it.
 
 ## The spend store
 
@@ -273,6 +275,16 @@ const client = createX402Client({ networks, assets, rules, budget, chain, author
 
 > **Not usable from npm alone.** The native entry needs small, additive changes to three Tether repositories (`@tetherto/wdk-wallet`, `@tetherto/wdk` and `@tetherto/wdk-policies`) that are not published. We are waiting for Tether's approval to contribute them to their repositories; until then they live in forks. `@tetherto/wdk-wallet` is an optional peer dependency, and nothing outside `src/native/` imports it. The standalone entry above needs none of them.
 
+**Conditions on WDK Core**
+
+- **The three forks, for now.** They are temporary: the changes are waiting for Tether's approval to be merged into the official WDK packages, and once those are published they are installed from npm like any other dependency. Until then, install the forks from `npm pack` tarballs: clone `wdk`, `wdk-wallet`, `wdk-policies` and this repo next to `wdk-x402-demo`, and follow [its steps](https://github.com/SpaceUY/wdk-x402-demo#client-on-wdk-core): `npm run install:forks` packs the four and installs them in one `npm install --no-save`.
+- **One copy of `@tetherto/wdk-wallet`.** Core finds `X402Protocol` with `instanceof`. Check it with `npm run check:single-wallet` in the demo.
+- **Middlewares after `WdkPolicies.attach`**, or ones that modify the account in place. Otherwise neither policy runs.
+- **An explicit `ALLOW` rule for `authorizePayment` and for `signTypedData`** once any policy applies to the account. Without one, `NO_APPLICABLE_RULE`. Example in the [`wdk-policies` README](https://github.com/SpaceUY/wdk-policies#x402-payments).
+- **Versions:** tested with the forks in [Pinned versions](https://github.com/SpaceUY/wdk-protocol-x402-evm#pinned-versions). The unpublished changes on upstream `wdk-wallet` (the `protocolType` getter and the `Protocol` type) are not supported yet.
+
+**Global or per-account registration.** `wdk.registerProtocol(blockchain, label, X402ProtocolEvm, config)` builds the protocol for every account of that blockchain with the same `config`, so those accounts share `budget.id`, the store, the daily limit and the `paymentId` space. To keep them apart, register on each account with `account.registerProtocol` and its own `budget.id`, under a label that is not registered globally: a global registration with the same label wins.
+
 ## Try it on Base Sepolia
 
 1. Create a throwaway wallet (never a key that holds real funds) and put its private key in `BUYER_PRIVATE_KEY`.
@@ -292,6 +304,8 @@ Call it again with the same `paymentId`: it returns the stored result and signs 
 - `wdk-policies` is marked experimental by Tether, and the native entry inherits that status.
 - The native entry skips both policies in one documented setup: a WDK middleware registered before `WdkPolicies.attach` that returns a new object instead of modifying the account. See the [`wdk-policies` README](https://github.com/SpaceUY/wdk-policies#x402-payments).
 - The daily budget trusts whoever calls `authorizePayment`: each payment is booked on the UTC day of the intent's `validAfter`, which that caller provides. `client.fetch` takes it from the device clock.
+- The origin also comes from the caller. `client.fetch` takes it from the parsed URL; code that calls `authorizePayment` directly reports `intent.origin` itself. Only `createX402Client` checks at creation that each `allowedOrigins` entry is written as `URL.origin`.
+- A payment whose authorization the payer cancels on chain (EIP-3009 `cancelAuthorization`) stays `pending`, with its budget reserved: `authorizationState` reads `true`, but there is no `AuthorizationUsed` event and no transfer, and the expiry check only applies to an unused authorization.
 - One signature per `paymentId`, per store: a new `paymentId` pays again, and separate stores do not see each other.
 - Tested accounts: EOAs, and a deployed 1-of-1 Safe through `@tetherto/wdk-wallet-evm-erc-4337`, standalone and on WDK Core with policies (Base Sepolia, test USDC). Undeployed Safes, multi-owner Safes, delegation and other smart accounts were not tested.
 - `https://sepolia.base.org` answers `eth_getLogs` only for ranges of up to 200 blocks, below the default `lookbackBlocks`. With it, a `pending` payment whose authorization was used stays `pending` until it is reconciled with an RPC that allows the range.
