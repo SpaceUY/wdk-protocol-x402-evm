@@ -1,5 +1,5 @@
 // Fake SpendStore: entries live in a Map. Each transition runs in one synchronous step, so it is atomic.
-// The A2 store replaces this one. `calls` counts the transitions so a test can prove one did not happen.
+// `calls` counts the transitions so a test can prove one did not happen.
 
 const keyOf = ({ payer, network, asset }) => [payer, network, asset].map((part) => part.toLowerCase()).join('|')
 const entryKey = ({ budgetId, paymentId }) => `${budgetId}|${paymentId}`

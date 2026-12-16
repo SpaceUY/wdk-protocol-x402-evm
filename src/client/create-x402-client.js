@@ -109,7 +109,7 @@ export function createX402Client (config) {
     return { status: 'rejected', paymentId, error }
   }
 
-  // The reservation stays open: only B5 can close it, and only with evidence.
+  // The reservation stays open: only reconcile can close it, and only with evidence.
   /** @param {PaymentIntent} intent @param {string} reason @returns {Promise<PaymentResult>} */
   async function pending (intent, reason) {
     const { paymentId, network, assetId, amount } = intent

@@ -1,4 +1,4 @@
-// Fake of `X402Protocol` (C1). Jest maps `@tetherto/wdk-wallet/protocols` to it until C1 is published.
+// Fake of the `X402Protocol` base class. Jest maps `@tetherto/wdk-wallet/protocols` to it: the published `@tetherto/wdk-wallet` does not have that class yet.
 
 export class X402Protocol {
   constructor (account, config = {}) {

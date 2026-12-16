@@ -128,7 +128,7 @@ export function createX402Codec () {
         throw new PaymentError('UNSUPPORTED_ASSET', 'The offer has no EIP-712 domain for the token')
       }
 
-      // shortcut: addresses go as the intent has them (the SDK checksums them), upgrade if the facilitator rejects that in J1.
+      // Addresses go as the intent has them: the SDK checksums them, and the hosted facilitator accepted them on Base Sepolia.
       const authorization = {
         from: intent.payer,
         to: intent.payTo,

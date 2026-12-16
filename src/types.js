@@ -43,7 +43,7 @@
  * @property {string[]} allowedOrigins
  * @property {string[]} allowedRecipients
  * @property {Record<string, bigint>} maxPerPayment By logical asset.
- * @property {number} maxValiditySeconds Default for the demo: 300.
+ * @property {number} maxValiditySeconds Required: whole seconds above 0, or creation throws INVALID_CONFIG.
  */
 
 /**

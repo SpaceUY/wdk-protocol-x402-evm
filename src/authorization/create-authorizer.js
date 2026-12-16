@@ -232,7 +232,7 @@ export function createAuthorizer (config) {
         }
         return { status: 'signed', signature, entry: reservation.entry }
       } catch (error) {
-        // Seen in A1 (docs/compat.md): a denying policy throws PolicyViolationError and nothing was signed. This relies on that
+        // Checked against wdk-policies (docs/compat.md): a denying policy throws PolicyViolationError and nothing was signed. This relies on that
         // name: a denial wrapped under another name lands in the branch below and stays pending until reconciled (the safe side).
         if (/** @type {Error} */ (error)?.name === 'PolicyViolationError') {
           return rejectAndRelease('POLICY_DENIED', 'A policy denied the signature', error)

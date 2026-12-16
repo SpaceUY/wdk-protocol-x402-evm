@@ -1,4 +1,4 @@
-// Conformance suite for any SpendStore. A2 runs it on memory, A4 runs it on SQLite.
+// Conformance suite for any SpendStore. It runs here on the memory store; the demo runs it on its SQLite store.
 // `createStore` returns a fresh, empty store (sync or async) for every test.
 
 const NETWORK = 'eip155:84532'
