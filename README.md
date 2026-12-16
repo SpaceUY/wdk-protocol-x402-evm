@@ -530,10 +530,6 @@ Not validated, so not supported yet: Safes that are not deployed (their signatur
     <td>With <code>client.fetch</code>, the origin checked against <code>allowedOrigins</code> is the one of the requested URL after parsing, and both requests go to that normalized URL (<code>new URL(url).href</code>). Code that calls <code>authorizePayment</code> directly reports <code>intent.origin</code> itself, like <code>validAfter</code>; the module compares it as text. Only <code>createX402Client</code> checks at creation that each entry is written as <code>URL.origin</code>.</td>
   </tr>
   <tr>
-    <td valign="top"><strong>Cancelled authorizations</strong></td>
-    <td>If the payer cancels an authorization on chain (EIP-3009 <code>cancelAuthorization</code>), <code>authorizationState</code> reads <code>true</code> but there is no <code>AuthorizationUsed</code> event and no transfer. <code>reconcile</code> leaves the payment <code>pending</code> and its reservation stays taken; the expiry check does not run, because it only applies to an unused authorization.</td>
-  </tr>
-  <tr>
     <td valign="top"><strong>One signature per <code>paymentId</code>, per store</strong></td>
     <td>A new <code>paymentId</code> for the same resource pays again. Processes with separate stores do not see each other's attempts, and the in-memory store forgets everything on restart.</td>
   </tr>
@@ -563,7 +559,7 @@ Not validated, so not supported yet: Safes that are not deployed (their signatur
   </tr>
   <tr>
     <td valign="top"><strong>Public RPC</strong></td>
-    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined. That RPC (<code>https://sepolia.base.org</code>) also answers <code>eth_getLogs</code> only for ranges of up to 200 blocks, so <code>createRpcChainView</code> searches newest first in pages of <code>logPageBlocks</code> (200 by default) and up to <code>lookbackBlocks</code> back (50,000 by default, about 2.8 hours on Base). A <code>pending</code> payment whose authorization was used before that stays <code>pending</code>, with its budget reserved and the reason "The authorization is used but no matching transfer was found". To close it, reconcile it again with a larger <code>lookbackBlocks</code>, or close it in your own store after checking the transaction.</td>
+    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined. That RPC (<code>https://sepolia.base.org</code>) also answers <code>eth_getLogs</code> only for ranges of up to 200 blocks, so <code>createRpcChainView</code> searches newest first in pages of <code>logPageBlocks</code> (200 by default) and up to <code>lookbackBlocks</code> back (50,000 by default, about a day on Base). A <code>pending</code> payment whose authorization was used before that stays <code>pending</code>, with its budget reserved and the reason "The authorization is used but no matching transfer was found". To close it, reconcile it again with a larger <code>lookbackBlocks</code>, or close it in your own store after checking the transaction.</td>
   </tr>
 </table>
 

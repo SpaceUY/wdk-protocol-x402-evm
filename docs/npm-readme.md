@@ -144,7 +144,7 @@ Amounts are `bigint` in minimum units (6 decimals for USDC: `20_000n` is 0.02), 
 | `budget.id` | yes | A stable name for the scope of this budget (an agent, a user, a client). Payments and budget are tracked per `budget.id`. |
 | `budget.dailyLimits` | yes | Maximum spend per logical asset per **UTC day**, reservations included. A `bigint` of 0 or more; anything else throws `INVALID_CONFIG` at creation. |
 | `budget.store` | yes | Where payments are saved: a [`SpendStore`](#the-spend-store). |
-| `chain` | yes | Read-only chain access, used to check balances and to close uncertain payments. `createRpcChainView({ rpcUrls, confirmations = 2, lookbackBlocks = 50_000 })` works over JSON-RPC. |
+| `chain` | yes | Read-only chain access, used to check balances and to close uncertain payments. `createRpcChainView({ rpcUrls, confirmations = 2, lookbackBlocks = 50_000, logPageBlocks = 200 })` works over JSON-RPC. |
 | `onPaymentEvent` | no | Called for each state change, see [Events](#events). |
 | `requestTimeoutMs` | no | Limit for each request to the seller, body included. Default 60 seconds. |
 | `fetch` | no | A `fetch` implementation. Defaults to the global one. |
@@ -169,7 +169,7 @@ Every limit is checked **before** the account is asked to sign, so a denial neve
 | `settled` | From `client.fetch`: the seller's receipt reports success for this network and payer (not looked up on chain). From `payments.reconcile`: the chain shows the authorization used and a matching transfer. | `paymentId`, `payment`, `txHash`, `response` (the seller's answer, only when this call did the paying) |
 | `rejected` | Rejected before signing. Nothing was signed or spent. | `paymentId`, `error` (a `PaymentError` with a `code`) |
 | `pending` | The money may have moved. Do not pay again: [reconcile](#uncertain-payments-and-reconcile). | `paymentId`, `reason` |
-| `released` | The reservation was released, with the evidence that closed it. | `paymentId`, `evidence` |
+| `released` | The reservation was released, with the evidence that closed it. If the payer canceled the authorization on chain, it is released once it expires, with `detail: 'canceled_by_payer'` and the cancel's `txHash`. | `paymentId`, `evidence` |
 | `free` | The first answer was not a `402`, whatever its status (an error included). Nothing was signed. | `response` |
 
 Known denials are `rejected` results with a `PaymentErrorCode`. Anything unexpected (an RPC outage, a bug) is thrown as a plain `Error`, with the original error in `cause`; the payment then stays `pending` if a signature may have been used.
@@ -204,7 +204,7 @@ if (result.status === 'pending') {
 }
 ```
 
-`reconcile` asks the chain: was the authorization used (EIP-3009 `authorizationState`)? Is there a matching transfer from the payer to the recipient for that amount? Has the authorization expired, by the **chain's** timestamp and not your clock? Only evidence closes a payment: local time, a negative answer from the seller or an RPC error never release a reservation. It is called by `paymentId` (it does not run by itself at startup), and the log search covers the last `lookbackBlocks` blocks (50,000 by default, about a day on Base); an older payment stays `pending`.
+`reconcile` asks the chain: was the authorization used (EIP-3009 `authorizationState`)? Is there a matching transfer from the payer to the recipient for that amount? Has the authorization expired, by the **chain's** timestamp and not your clock? Only evidence closes a payment: local time, a negative answer from the seller or an RPC error never release a reservation. It is called by `paymentId` (it does not run by itself at startup), and the log search covers the last `lookbackBlocks` blocks (50,000 by default, about a day on Base), newest first, in pages of `logPageBlocks` (200 by default); an older payment stays `pending`. An authorization the payer canceled on chain (EIP-3009 `cancelAuthorization`) stays `pending` until it expires, then is released.
 
 The `reason` of a `pending` result says why. The store keeps the last one (`notePending`), so a retry with the same `paymentId` returns it.
 
@@ -305,10 +305,9 @@ Call it again with the same `paymentId`: it returns the stored result and signs 
 - The native entry skips both policies in one documented setup: a WDK middleware registered before `WdkPolicies.attach` that returns a new object instead of modifying the account. See the [`wdk-policies` README](https://github.com/SpaceUY/wdk-policies#x402-payments).
 - The daily budget trusts whoever calls `authorizePayment`: each payment is booked on the UTC day of the intent's `validAfter`, which that caller provides. `client.fetch` takes it from the device clock.
 - The origin also comes from the caller. `client.fetch` takes it from the parsed URL; code that calls `authorizePayment` directly reports `intent.origin` itself. Only `createX402Client` checks at creation that each `allowedOrigins` entry is written as `URL.origin`.
-- A payment whose authorization the payer cancels on chain (EIP-3009 `cancelAuthorization`) stays `pending`, with its budget reserved: `authorizationState` reads `true`, but there is no `AuthorizationUsed` event and no transfer, and the expiry check only applies to an unused authorization.
 - One signature per `paymentId`, per store: a new `paymentId` pays again, and separate stores do not see each other.
 - Tested accounts: EOAs, and a deployed 1-of-1 Safe through `@tetherto/wdk-wallet-evm-erc-4337`, standalone and on WDK Core with policies (Base Sepolia, test USDC). Undeployed Safes, multi-owner Safes, delegation and other smart accounts were not tested.
-- `https://sepolia.base.org` answers `eth_getLogs` only for ranges of up to 200 blocks, below the default `lookbackBlocks`. With it, a `pending` payment whose authorization was used stays `pending` until it is reconciled with an RPC that allows the range.
+- `https://sepolia.base.org` answers `eth_getLogs` only for ranges of up to 200 blocks, so `logPageBlocks` must stay at 200 or below with it. A `pending` payment whose authorization was used more than `lookbackBlocks` ago stays `pending` until it is reconciled with a larger `lookbackBlocks`.
 
 ## License
 
