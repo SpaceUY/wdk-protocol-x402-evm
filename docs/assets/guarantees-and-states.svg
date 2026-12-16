@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 700" width="900" height="700" role="img" aria-labelledby="guarantees-and-states-title guarantees-and-states-desc">
   <title id="guarantees-and-states-title">Rejections with zero signatures, and the payment states around Pending</title>
-  <desc id="guarantees-and-states-desc">Top: a payment intent goes through 1, the policy on authorizePayment (denies: POLICY_DENIED, 0 reservations, 0 signatures); 2, the module limits (exceeded: ORIGIN_NOT_ALLOWED or DAILY_BUDGET_EXCEEDED, 0 reservations, 0 signatures); then the reservation is persisted as pending; 3, the policy on signTypedData (denies: POLICY_DENIED, 0 signatures, reservation released); otherwise one signature. Bottom: state machine. Pending is entered when the reservation and attempt are persisted, and leaves to Settled with matching settlement evidence, Rejected on a certain rejection before signing, Released when the authorization expired and did not settle, or stays Pending with insufficient evidence. A reservation is never released and a spend is never confirmed without evidence.</desc>
+  <desc id="guarantees-and-states-desc">Top: a payment intent goes through 1, the policy on authorizePayment (denies: POLICY_DENIED, 0 reservations, 0 signatures); 2, the module limits (exceeded: ORIGIN_NOT_ALLOWED or DAILY_BUDGET_EXCEEDED, 0 reservations, 0 signatures); then the reservation is persisted as pending; 3, the policy on signTypedData (denies: POLICY_DENIED, 0 signatures, reservation released); otherwise one signature. Bottom: state machine. Pending is entered when the reservation and attempt are persisted, and leaves to Settled with the seller receipt or chain evidence, Rejected on a certain rejection before signing, Released when the authorization expired and did not settle, or stays Pending with insufficient evidence. A reservation is never released and a spend is never confirmed without evidence.</desc>
   <defs>
     <filter id="glow" x="-20%" y="-40%" width="140%" height="180%">
       <feGaussianBlur stdDeviation="1.8" result="blur"/>
@@ -102,7 +102,7 @@
   <text x="410" y="378" class="sm" text-anchor="middle">insufficient evidence: stays pending</text>
   <rect x="640" y="352" width="230" height="54" rx="8" class="gbox"/>
   <text x="652" y="374" class="grn">SETTLED</text>
-  <text x="652" y="392" class="sm">matching settlement evidence</text>
+  <text x="652" y="392" class="sm">seller receipt or chain evidence</text>
   <path d="M510,465 C575,465 575,379 638,379" class="gln" marker-end="url(#arG)"/>
   <rect x="640" y="440" width="230" height="54" rx="8" class="rbox"/>
   <text x="652" y="462" class="red">REJECTED</text>

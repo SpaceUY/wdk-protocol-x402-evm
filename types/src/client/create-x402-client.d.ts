@@ -37,7 +37,7 @@ export type X402ClientConfig = {
      */
     requestTimeoutMs?: number;
     /**
-     * Defaults to createAuthorizer(config). Injected by tests until A3 is real.
+     * Defaults to createAuthorizer(config). Pass createNativeAuthorizer(...) to use WDK Core.
      */
     authorizer?: Authorizer;
     /**

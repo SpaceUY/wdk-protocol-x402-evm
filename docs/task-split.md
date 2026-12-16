@@ -1,5 +1,7 @@
 # Reparto de tareas · Etapa 1
 
+> **Plan histórico de la Etapa 1; la fuente de verdad es `src/types.js`.** Este documento describe cómo se repartió el trabajo y no se mantiene al día: los contratos y los resultados actuales (por ejemplo `notePending`, `verifySettlement` o el estado `released`) están en el código y en el [README](../README.md).
+
 Fuente: `WDK_x402_Especificacion_Tecnica_Implementacion.md`. Este documento reparte la **Etapa 1** (módulo comprador + demo) entre **Dev 1** y **Dev 2**. La Etapa 2 (forks de Tether) queda fuera de este reparto.
 
 ## 1. Decisiones tomadas

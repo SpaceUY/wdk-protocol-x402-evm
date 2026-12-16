@@ -176,7 +176,7 @@ const client = createX402Client({
 const result = await client.fetch('http://localhost:4021/report', { paymentId: 'report-1' })
 ```
 
-The in-memory store does not survive a restart. A store that does a restart implements the `SpendStore` contract of `src/types.js`; the demo has one on SQLite.
+The in-memory store does not survive a restart. A store that survives one implements the `SpendStore` contract of `src/types.js`; the demo has one on SQLite.
 
 ### Native in WDK Core
 
@@ -201,7 +201,7 @@ Two cases come back as `rejected`, with zero signatures and the original error i
 
 **Conditions on WDK Core**
 
-- **The three forks, for now.** They are temporary: the changes are waiting for Tether's approval to be merged into the official WDK packages, and once those are published they are installed from npm like any other dependency. Until then, install the forks from `npm pack` tarballs: clone `wdk`, `wdk-wallet`, `wdk-policies` and this repo next to `wdk-x402-demo`, and follow [its steps](https://github.com/SpaceUY/wdk-x402-demo#client-on-wdk-core): `npm run install:forks` packs the four and installs them in one `npm install --no-save`.
+- **The three forks, for now.** They are temporary: the changes are waiting for Tether's approval to be merged into the official WDK packages, and once those are published they are installed from npm like any other dependency. Until then, install the forks from `npm pack` tarballs: clone `wdk`, `wdk-wallet` and `wdk-policies` next to `wdk-x402-demo`, and follow [its steps](https://github.com/SpaceUY/wdk-x402-demo#client-on-wdk-core): `npm run install:forks` packs the three and installs them in one `npm install --no-save`. This module comes from npm.
 - **One copy of `@tetherto/wdk-wallet`.** Core finds `X402Protocol` with `instanceof`. Check it with `npm run check:single-wallet` in the demo.
 - **Middlewares after `WdkPolicies.attach`**, or ones that modify the account in place. Otherwise neither policy runs.
 - **An explicit `ALLOW` rule for `authorizePayment` and for `signTypedData`** once any policy applies to the account. Without one, `NO_APPLICABLE_RULE`. Example in the [`wdk-policies` README](https://github.com/SpaceUY/wdk-policies#x402-payments).
@@ -249,7 +249,7 @@ Five repositories make up the proposal. The first two are new; the other three a
 | Repo | Purpose | Change vs. upstream |
 |---|---|---|
 | [`wdk-protocol-x402-evm`](https://github.com/SpaceUY/wdk-protocol-x402-evm) | Buyer module: HTTP client, x402 codec, asset catalog, network selection, authorization, store contract, reconciliation, events, `./native` entry | New repo |
-| [`wdk-x402-demo`](https://github.com/SpaceUY/wdk-x402-demo) | `GET /report` seller, SQLite store, `manual.ts`, `with-module.ts`, `with-wdk-native.ts`, native controlled cases, fork installation from tarballs | New repo |
+| [`wdk-x402-demo`](https://github.com/SpaceUY/wdk-x402-demo) | `GET /report` seller, SQLite store, five clients (`manual.ts`, `with-module.ts`, `with-wdk-native.ts` and two Safe variants), native controlled cases, fork installation from tarballs | New repo |
 | [`wdk-wallet`](https://github.com/SpaceUY/wdk-wallet) (fork of [`tetherto/wdk-wallet`](https://github.com/tetherto/wdk-wallet)) | Base class `X402Protocol` with `authorizePayment(request)` | +396 lines in 5 files. Changes nothing existing |
 | [`wdk`](https://github.com/SpaceUY/wdk) (fork of [`tetherto/wdk`](https://github.com/tetherto/wdk)) | Core: the `x402` category, per-account and global registration, `getX402Protocol(label)` | +291/−9 in 4 files. Other categories are unchanged |
 | [`wdk-policies`](https://github.com/SpaceUY/wdk-policies) (fork of [`tetherto/wdk-policies`](https://github.com/tetherto/wdk-policies)) | Governs `authorizePayment` and `signTypedData` on the governed account | +313/−20 in 7 files |
@@ -297,7 +297,7 @@ Five repositories make up the proposal. The first two are new; the other three a
   </tr>
   <tr>
     <td><strong><code>src/events/</code></strong></td>
-    <td>Tells the app what happened: rejected, signed, pending, settled.</td>
+    <td>Tells the app what happened: rejected, signed, pending, settled, released.</td>
   </tr>
   <tr>
     <td><strong><code>src/native/</code></strong></td>
@@ -307,13 +307,9 @@ Five repositories make up the proposal. The first two are new; the other three a
     <td><strong><code>tests/</code></strong></td>
     <td>Tests. <code>tests/fakes/</code> has stand-ins for the account, the chain, the store and the WDK base class.</td>
   </tr>
-  <tr>
-    <td><strong><code>docs/task-split.md</code></strong></td>
-    <td>Who builds what, in what order, and how we know it is done.</td>
-  </tr>
 </table>
 
-The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `GET /report`, a SQLite store, and three clients (`manual.ts`, `with-module.ts`, `with-wdk-native.ts`) that run the same scenario by hand, with this module, and on WDK Core.
+The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `GET /report`, a SQLite store, and five clients. `manual.ts`, `with-module.ts` and `with-wdk-native.ts` run the same scenario by hand, with this module, and on WDK Core; `with-safe.ts` and `with-safe-native.ts` repeat the last two from a Safe.
 
 ## How a payment works
 
@@ -336,9 +332,9 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 **What the app controls**
 
 - Which origins and recipients are allowed.
-- The max price per payment and the maximum validity of an authorization.
+- The max price per payment and the maximum validity of an authorization. An authorization is valid from 10 minutes before the signature (a margin for clocks that are ahead of the chain) until the offer's `maxTimeoutSeconds` after it; `maxValiditySeconds` is measured from the moment of signing.
 - The max spending per day, per asset (UTC day).
-- Limits are `bigint` in minimum units, 0 or more. Any other value makes `createX402Client` and `X402ProtocolEvm` throw a `PaymentError` with `INVALID_CONFIG` when they are created. The same happens when `allowedRecipients` is not an array of `0x` addresses or `allowedOrigins` is not an array. An empty list allows no one.
+- Limits are `bigint` in minimum units, 0 or more. Any other value makes `createX402Client` and `X402ProtocolEvm` throw a `PaymentError` with `INVALID_CONFIG` when they are created. The same happens when `maxValiditySeconds` is not a whole number above 0, `allowedRecipients` is not an array of `0x` addresses or `allowedOrigins` is not an array. `createRpcChainView` also throws it when `logPageBlocks` is not a whole number above 0. An empty list allows no one.
 - The networks, the asset catalog and where payments are saved (the store).
 
 **What `client.fetch` returns**
@@ -351,7 +347,9 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 | `released` | The reservation was released, with the evidence that closed it. If the payer canceled the authorization on-chain, it is released once it expires, with `detail: 'canceled_by_payer'` and the cancel's `txHash`. |
 | `free` | The first answer was not a `402`, whatever its status (an error such as `500` included). Nothing was signed. |
 
-`PaymentErrorCode`: `POLICY_DENIED`, `ORIGIN_NOT_ALLOWED`, `RECIPIENT_NOT_ALLOWED`, `AMOUNT_ABOVE_LIMIT`, `DAILY_BUDGET_EXCEEDED`, `UNSUPPORTED_SCHEME`, `UNSUPPORTED_ASSET`, `AUTHORIZATION_TOO_LONG`, `NO_FUNDED_NETWORK`, `INTENT_MISMATCH`, `PAYMENT_ID_CONFLICT`, `PROTOCOL_UNAVAILABLE`, and `INVALID_CONFIG` (thrown at creation, never returned as a result).
+`client.fetch` throws a plain `Error` (with the original in `cause`) when nothing was paid: the first request fails or times out, the seller answers it with a redirect (redirects are not followed), or the payment fails before any attempt is stored. Each request to the seller is limited by `requestTimeoutMs` (60 seconds by default); once the authorization is signed, a timeout, a redirect or an answer without a readable receipt leaves the payment `pending`.
+
+`PaymentErrorCode`: `POLICY_DENIED`, `ORIGIN_NOT_ALLOWED`, `RECIPIENT_NOT_ALLOWED`, `AMOUNT_ABOVE_LIMIT`, `DAILY_BUDGET_EXCEEDED`, `UNSUPPORTED_SCHEME`, `UNSUPPORTED_ASSET`, `AUTHORIZATION_TOO_LONG`, `NO_FUNDED_NETWORK`, `INTENT_MISMATCH`, `PAYMENT_ID_CONFLICT`, `PROTOCOL_UNAVAILABLE`, and `INVALID_CONFIG` (thrown when the client, the protocol or the chain view is created, never returned as a result).
 
 ## Guarantees
 
@@ -386,7 +384,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
   </tr>
   <tr>
     <td><strong>Fail closed</strong></td>
-    <td>The codec rejects invalid offers; a request containing functions or a <code>Response</code> fails before reaching the protocol.</td>
+    <td>The codec rejects invalid offers; a malformed authorize request throws before anything is reserved.</td>
   </tr>
   <tr>
     <td><strong>Amounts as <code>bigint</code></strong></td>
@@ -523,7 +521,7 @@ Not validated, so not supported yet: Safes that are not deployed (their signatur
   </tr>
   <tr>
     <td valign="top"><strong>Daily budget trusts the caller</strong></td>
-    <td>Each payment is booked on the UTC day of the intent's <code>validAfter</code>, which whoever calls <code>authorizePayment</code> provides; the module does not compare it with its own clock. <code>client.fetch</code> takes it from the device clock. Code that calls <code>authorizePayment</code> directly can book a payment on another day.</td>
+    <td>Each payment is booked on the UTC day of the moment of signing (the intent's <code>validAfter</code> plus its 600 s margin), which whoever calls <code>authorizePayment</code> provides; the module does not compare it with its own clock. <code>client.fetch</code> takes it from the device clock. Code that calls <code>authorizePayment</code> directly can book a payment on another day.</td>
   </tr>
   <tr>
     <td valign="top"><strong>Origin comes from the caller</strong></td>
@@ -555,11 +553,11 @@ Not validated, so not supported yet: Safes that are not deployed (their signatur
   </tr>
   <tr>
     <td valign="top"><strong>Runtimes</strong></td>
-    <td>Node <code>^22.21</code> or <code>&gt;=24.9</code>, because of <code>bare-module-lexer</code>. The native protocol smoke test runs on Node and Bare; the full HTTP client does not run on Bare yet. Mobile environments have not been tested.</td>
+    <td>Node <code>^22.21</code> or <code>&gt;=24.9</code>: the requirement comes from <code>bare-module-lexer</code>, a dependency of the WDK packages (the module does not set <code>engines</code>). The native protocol smoke test runs on Node and Bare; the full HTTP client does not run on Bare yet. Mobile environments have not been tested.</td>
   </tr>
   <tr>
     <td valign="top"><strong>Public RPC</strong></td>
-    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined. That RPC (<code>https://sepolia.base.org</code>) also answers <code>eth_getLogs</code> only for ranges of up to 200 blocks, so <code>createRpcChainView</code> searches newest first in pages of <code>logPageBlocks</code> (200 by default) and up to <code>lookbackBlocks</code> back (50,000 by default, about a day on Base). A <code>pending</code> payment whose authorization was used before that stays <code>pending</code>, with its budget reserved and the reason "The authorization is used but no matching transfer was found". To close it, reconcile it again with a larger <code>lookbackBlocks</code>, or close it in your own store after checking the transaction.</td>
+    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined. That RPC (<code>https://sepolia.base.org</code>) also answers <code>eth_getLogs</code> only for ranges of up to 200 blocks, so <code>createRpcChainView</code> searches newest first in pages of <code>logPageBlocks</code> (200 by default) and up to <code>lookbackBlocks</code> back (50,000 by default, about a day on Base). A <code>pending</code> payment whose authorization was used before that stays <code>pending</code>, with its budget reserved and the reason "The authorization is used but no matching transfer was found". To close it, create the chain view with a larger <code>lookbackBlocks</code> and reconcile again (a search that finds nothing makes up to <code>lookbackBlocks / logPageBlocks</code> log requests, 250 by default), or close it in your own store after checking the transaction.</td>
   </tr>
 </table>
 

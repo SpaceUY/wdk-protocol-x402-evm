@@ -32,7 +32,7 @@ import { createX402Codec } from './x402-codec.js'
  * @property {() => X402Codec} [createCodec] Defaults to createX402Codec.
  * @property {typeof fetch} [fetch]
  * @property {number} [requestTimeoutMs] Limit for each request to the seller, body included. Defaults to 60 seconds.
- * @property {Authorizer} [authorizer] Defaults to createAuthorizer(config). Injected by tests until A3 is real.
+ * @property {Authorizer} [authorizer] Defaults to createAuthorizer(config). Pass createNativeAuthorizer(...) to use WDK Core.
  * @property {() => number} [now] Clock in milliseconds. Defaults to Date.now. For tests.
  */
 

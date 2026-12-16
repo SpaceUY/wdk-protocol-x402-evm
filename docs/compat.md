@@ -1,5 +1,7 @@
 # Compatibilidad y versiones
 
+> **Documento interno de la Etapa 1.** Está en español (la sección del Safe, en inglés), usa los IDs de tareas del plan (A1, B1, C2, J1...) y registra lo que se probó en la fecha de cada sección. Para el estado actual, ver el [README](../README.md) y [verification.md](verification.md).
+
 Este archivo lo comparten A1 (Dev 1, versiones de WDK) y B1 (Dev 2, SDK de x402). Cada tarea escribe su sección.
 
 ## WDK: Core, wallet-EVM y policies (A1)
@@ -135,10 +137,13 @@ Solo `src/client/x402-codec.js` importa `@x402/*`. Cambiar de SDK toca solo ese 
 - El mensaje que recibe `sign` lleva `value`, `validAfter` y `validBefore` como `bigint`. El JSON del header los lleva como texto.
 - `readReceipt` devuelve `null` si el recibo falta, no se puede leer o no dice quién pagó. El cliente (B4) lo trata como incierto: queda `pending`.
 
+### Verificado después
+
+- **402 real de un vendedor.** En B1 los tests usaban un 402 armado con el codificador del propio SDK. Después se probó contra la API vendedora y el facilitador público en Base Sepolia (ver [verification.md](verification.md) y la [página de evidencia de la demo](https://github.com/SpaceUY/wdk-x402-demo/blob/main/docs/evidence.md)).
+- **Direcciones sin checksum.** El SDK las pasa por `getAddress` de viem; el codec las envía tal como vienen del intent. El facilitador aceptó esos pagos en Base Sepolia.
+
 ### Sin verificar todavía
 
-- **402 real de un vendedor.** Los tests usan un 402 armado con el codificador del propio SDK. Falta probarlo contra la API vendedora real (B3) y el facilitador público.
-- **Direcciones sin checksum.** El SDK las pasa por `getAddress` de viem; el codec las envía tal como vienen del intent. La firma no depende de las mayúsculas, pero hay que confirmar en Base Sepolia (J1) que el facilitador acepta el payload.
 - **Bare.** `@x402/core` depende de `zod`. No se probó en Bare.
 
 ## Safe as the paying account (S1)

@@ -37,7 +37,7 @@ An app or agent that signs automatically can overpay, pay the wrong recipient, p
 | **Network choice** | With several networks configured, it picks the first one with free balance (balance minus reservations). |
 | **WDK policies** | Registered in WDK Core, the payment is governed like a swap or a bridge: both the intent (`authorizePayment`) and the signature (`signTypedData`). See [Native entry](#native-entry-wdk-core). |
 
-Scope: x402 v2 buyer payments for EVM `GET` requests, `exact` scheme with EIP-3009. Redirects are not followed.
+Scope: x402 v2 buyer payments for EVM `GET` requests, `exact` scheme with EIP-3009. Redirects are not followed: a redirect on the first request makes `client.fetch` throw, and one on the paid request leaves the payment `pending`.
 
 ## Install
 
@@ -45,11 +45,11 @@ Scope: x402 v2 buyer payments for EVM `GET` requests, `exact` scheme with EIP-30
 npm install @space-uy/wdk-protocol-x402-evm
 ```
 
-JavaScript ESM with JSDoc; the TypeScript types are generated and included. Node `^22.21` or `>=24.9`. The only dependency is `@x402/core` (pinned to `2.33.0`). The examples below also use [`viem`](https://viem.sh) for the stand-in account; it is not a dependency of this package.
+JavaScript ESM with JSDoc; the TypeScript types are generated and included. Node `^22.21` or `>=24.9` (the requirement comes from `bare-module-lexer`, a dependency of the WDK packages; this package does not set `engines`). The only dependency is `@x402/core` (pinned to `2.33.0`). The examples below also use [`viem`](https://viem.sh) for the stand-in account; it is not a dependency of this package.
 
 ## Quick start
 
-The client needs five things: **an account** that can sign, **rules**, a **budget with a store**, a **chain view** to read balances and verify uncertain payments, and the list of **assets** it may pay with.
+The client needs five things: **an account** that can sign, **rules**, a **budget with a store**, a **chain view** to close uncertain payments, and the list of **assets** it may pay with.
 
 ### 1. An account
 
@@ -144,10 +144,11 @@ Amounts are `bigint` in minimum units (6 decimals for USDC: `20_000n` is 0.02), 
 | `budget.id` | yes | A stable name for the scope of this budget (an agent, a user, a client). Payments and budget are tracked per `budget.id`. |
 | `budget.dailyLimits` | yes | Maximum spend per logical asset per **UTC day**, reservations included. A `bigint` of 0 or more; anything else throws `INVALID_CONFIG` at creation. |
 | `budget.store` | yes | Where payments are saved: a [`SpendStore`](#the-spend-store). |
-| `chain` | yes | Read-only chain access, used to check balances and to close uncertain payments. `createRpcChainView({ rpcUrls, confirmations = 2, lookbackBlocks = 50_000, logPageBlocks = 200 })` works over JSON-RPC. |
+| `chain` | yes | Read-only chain access, used by `payments.reconcile` to close uncertain payments and to verify settlements (balances come from the account). `createRpcChainView({ rpcUrls, confirmations = 2, lookbackBlocks = 50_000, logPageBlocks = 200, fetch })` works over JSON-RPC; `logPageBlocks` must be a whole number above 0. |
 | `onPaymentEvent` | no | Called for each state change, see [Events](#events). |
 | `requestTimeoutMs` | no | Limit for each request to the seller, body included. Default 60 seconds. |
 | `fetch` | no | A `fetch` implementation. Defaults to the global one. |
+| `authorizer` | no | Who decides whether to sign. Defaults to the module's own; the [native entry](#native-entry-wdk-core) passes `createNativeAuthorizer(...)`. |
 
 Every limit is checked **before** the account is asked to sign, so a denial never produces a signature.
 
@@ -181,14 +182,14 @@ Known denials are `rejected` results with a `PaymentErrorCode`. Anything unexpec
 | `AMOUNT_ABOVE_LIMIT` | The price is above `rules.maxPerPayment` for that asset. |
 | `DAILY_BUDGET_EXCEEDED` | The price would pass `budget.dailyLimits` for the UTC day. |
 | `AUTHORIZATION_TOO_LONG` | The offer asks for a longer validity than `rules.maxValiditySeconds`. |
-| `UNSUPPORTED_SCHEME` | The offer is not x402 v2 `exact` on an EVM network. |
+| `UNSUPPORTED_SCHEME` | The offer is not x402 v2 `exact` on an EVM network, or asks for a validity that is not a whole number of seconds above 0. |
 | `UNSUPPORTED_ASSET` | The asset is not in the configured `assets`. |
-| `NO_FUNDED_NETWORK` | No configured network has enough free balance for the price. |
+| `NO_FUNDED_NETWORK` | No configured network has enough free balance for the price, or the offer is only for networks that are not configured. |
 | `PAYMENT_ID_CONFLICT` | The `paymentId` already belongs to a different request. |
 | `INTENT_MISMATCH` | What would be signed differs from what was validated. A fail-closed check. |
 | `POLICY_DENIED` | A WDK Core policy denied it (native entry only). |
 | `PROTOCOL_UNAVAILABLE` | The protocol is not registered on the account (native entry only). |
-| `INVALID_CONFIG` | A limit in `rules.maxPerPayment` or `budget.dailyLimits` is not a `bigint` of 0 or more, `rules.maxValiditySeconds` is not a whole number above 0, `rules.allowedRecipients` is not an array of `0x` addresses, or `rules.allowedOrigins` is not an array. Thrown by `createX402Client` and `X402ProtocolEvm` when they are created, not returned as a result. |
+| `INVALID_CONFIG` | A limit in `rules.maxPerPayment` or `budget.dailyLimits` is not a `bigint` of 0 or more, `rules.maxValiditySeconds` is not a whole number above 0, `rules.allowedRecipients` is not an array of `0x` addresses, or `rules.allowedOrigins` is not an array, or `logPageBlocks` of the chain view is not a whole number above 0. Thrown by `createX402Client`, `X402ProtocolEvm` and `createRpcChainView` when they are created, not returned as a result. |
 
 ## Uncertain payments and `reconcile`
 
@@ -280,7 +281,7 @@ const client = createX402Client({ networks, assets, rules, budget, chain, author
 
 **Conditions on WDK Core**
 
-- **The three forks, for now.** They are temporary: the changes are waiting for Tether's approval to be merged into the official WDK packages, and once those are published they are installed from npm like any other dependency. Until then, install the forks from `npm pack` tarballs: clone `wdk`, `wdk-wallet`, `wdk-policies` and this repo next to `wdk-x402-demo`, and follow [its steps](https://github.com/SpaceUY/wdk-x402-demo#client-on-wdk-core): `npm run install:forks` packs the four and installs them in one `npm install --no-save`.
+- **The three forks, for now.** They are temporary: the changes are waiting for Tether's approval to be merged into the official WDK packages, and once those are published they are installed from npm like any other dependency. Until then, install the forks from `npm pack` tarballs: clone `wdk`, `wdk-wallet` and `wdk-policies` next to `wdk-x402-demo`, and follow [its steps](https://github.com/SpaceUY/wdk-x402-demo#client-on-wdk-core): `npm run install:forks` packs the three and installs them in one `npm install --no-save`. This package comes from npm.
 - **One copy of `@tetherto/wdk-wallet`.** Core finds `X402Protocol` with `instanceof`. Check it with `npm run check:single-wallet` in the demo.
 - **Middlewares after `WdkPolicies.attach`**, or ones that modify the account in place. Otherwise neither policy runs.
 - **An explicit `ALLOW` rule for `authorizePayment` and for `signTypedData`** once any policy applies to the account. Without one, `NO_APPLICABLE_RULE`. Example in the [`wdk-policies` README](https://github.com/SpaceUY/wdk-policies#x402-payments).
@@ -306,7 +307,7 @@ Call it again with the same `paymentId`: it returns the stored result and signs 
 - The full HTTP client does not run on Bare yet; the native protocol does.
 - `wdk-policies` is marked experimental by Tether, and the native entry inherits that status.
 - The native entry skips both policies in one documented setup: a WDK middleware registered before `WdkPolicies.attach` that returns a new object instead of modifying the account. See the [`wdk-policies` README](https://github.com/SpaceUY/wdk-policies#x402-payments).
-- The daily budget trusts whoever calls `authorizePayment`: each payment is booked on the UTC day of the intent's `validAfter`, which that caller provides. `client.fetch` takes it from the device clock.
+- The daily budget trusts whoever calls `authorizePayment`: each payment is booked on the UTC day of the moment of signing (the intent's `validAfter` plus its 600 s margin), which that caller provides. `client.fetch` takes it from the device clock.
 - The origin also comes from the caller. `client.fetch` takes it from the parsed URL; code that calls `authorizePayment` directly reports `intent.origin` itself. Only `createX402Client` checks at creation that each `allowedOrigins` entry is written as `URL.origin`.
 - One signature per `paymentId`, per store: a new `paymentId` pays again, and separate stores do not see each other.
 - Tested accounts: EOAs, and a deployed 1-of-1 Safe through `@tetherto/wdk-wallet-evm-erc-4337`, standalone and on WDK Core with policies (Base Sepolia, test USDC). Undeployed Safes, multi-owner Safes, delegation and other smart accounts were not tested.

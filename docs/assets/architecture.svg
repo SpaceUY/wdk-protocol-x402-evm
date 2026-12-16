@@ -53,7 +53,7 @@
   <text x="180" y="157" class="sm" text-anchor="middle">entry './native': WDK Core</text>
   <rect x="50" y="205" width="260" height="56" rx="8" class="box"/>
   <text x="180" y="228" class="ora12" text-anchor="middle">wdk-x402-demo</text>
-  <text x="180" y="247" class="sm" text-anchor="middle">seller, SQLite store, 3 clients</text>
+  <text x="180" y="247" class="sm" text-anchor="middle">seller, SQLite store, 5 clients</text>
   <path d="M180,205 L180,168" class="ln" marker-end="url(#ar)"/>
   <text x="188" y="191" class="sm">with-module</text>
   <rect x="350" y="100" width="105" height="46" rx="8" class="box"/>
