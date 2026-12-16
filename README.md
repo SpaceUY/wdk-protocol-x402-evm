@@ -338,7 +338,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 | `settled` | From `client.fetch`: the seller's receipt reports success for the payment's network and payer, and `txHash` comes from it; the module does not look it up on chain. From `payments.reconcile`: the chain shows the authorization used and a matching transfer. |
 | `rejected` | Rejected before signing, with a `PaymentErrorCode`. |
 | `pending` | The money may have moved: reconcile it before paying again. |
-| `released` | The reservation was released, with the evidence that closed it. |
+| `released` | The reservation was released, with the evidence that closed it. If the payer canceled the authorization on-chain, it is released once it expires, with `detail: 'canceled_by_payer'` and the cancel's `txHash`. |
 | `free` | The first answer was not a `402`, whatever its status (an error such as `500` included). Nothing was signed. |
 
 `PaymentErrorCode`: `POLICY_DENIED`, `ORIGIN_NOT_ALLOWED`, `RECIPIENT_NOT_ALLOWED`, `AMOUNT_ABOVE_LIMIT`, `DAILY_BUDGET_EXCEEDED`, `UNSUPPORTED_SCHEME`, `UNSUPPORTED_ASSET`, `AUTHORIZATION_TOO_LONG`, `NO_FUNDED_NETWORK`, `INTENT_MISMATCH`, `PAYMENT_ID_CONFLICT`, `PROTOCOL_UNAVAILABLE`, and `INVALID_CONFIG` (thrown at creation, never returned as a result).
@@ -545,7 +545,7 @@ Not validated, so not supported yet: Safes that are not deployed (their signatur
   </tr>
   <tr>
     <td valign="top"><strong>Public RPC</strong></td>
-    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined. That RPC (<code>https://sepolia.base.org</code>) also answers <code>eth_getLogs</code> only for ranges of up to 200 blocks, while <code>createRpcChainView</code> searches the last 50,000 by default. With it, a <code>pending</code> payment whose authorization was used cannot be confirmed and stays <code>pending</code>, with its budget reserved, until it is reconciled with an RPC that allows the range. One that expired unused is still released.</td>
+    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined. That RPC (<code>https://sepolia.base.org</code>) also answers <code>eth_getLogs</code> only for ranges of up to 200 blocks, so <code>createRpcChainView</code> searches newest first in pages of <code>logPageBlocks</code> (200 by default) and up to <code>lookbackBlocks</code> back (50,000 by default, about 2.8 hours on Base). A <code>pending</code> payment whose authorization was used before that stays <code>pending</code>, with its budget reserved and the reason "The authorization is used but no matching transfer was found". To close it, reconcile it again with a larger <code>lookbackBlocks</code>, or close it in your own store after checking the transaction.</td>
   </tr>
 </table>
 

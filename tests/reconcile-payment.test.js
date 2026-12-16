@@ -14,6 +14,7 @@ const TX_HASH = '0x' + 'ef'.repeat(32)
 const VALID_BEFORE = 1_700_000_300
 const KEY = { budgetId: 'budget-1', paymentId: 'pay-1' }
 const MATCH = { matches: true, txHash: TX_HASH }
+const CANCELED = { matches: false, canceled: true, txHash: TX_HASH }
 
 const baseEntry = (overrides = {}) => ({
   ...KEY,
@@ -204,10 +205,37 @@ describe('reconcilePayment: the authorization expired unused', () => {
   })
 })
 
+describe('reconcilePayment: the payer canceled the authorization', () => {
+  test('a canceled authorization that expired is released with the cancel tx as evidence', async () => {
+    const { store, events, reconcile } = await setup({ chain: createFakeChain({ used: true, transfer: CANCELED, timestamp: VALID_BEFORE + 1 }) })
+
+    const result = await reconcile()
+
+    expect(result).toEqual({
+      status: 'released',
+      paymentId: 'pay-1',
+      evidence: { kind: 'expired_unsettled', txHash: TX_HASH, detail: 'canceled_by_payer' }
+    })
+    expect(await store.getReserved({ payer: PAYER, network: NETWORK, asset: USDC })).toBe(0n)
+    expect(events).toEqual([{ type: 'released', paymentId: 'pay-1', network: NETWORK, assetId: 'USDC', amount: 20_000n }])
+  })
+
+  test('a canceled authorization that has not expired stays pending with its reason', async () => {
+    const { store, events, reconcile } = await setup({ chain: createFakeChain({ used: true, transfer: CANCELED, timestamp: VALID_BEFORE }) })
+
+    const result = await reconcile()
+
+    expect(result.reason).toBe('The authorization was canceled by the payer and has not expired at the confirmed block yet')
+    expect(await store.get(KEY)).toMatchObject({ status: 'pending', reason: result.reason })
+    expect(events).toEqual([])
+  })
+})
+
 describe('reconcilePayment: no evidence', () => {
   const failures = {
     'the nonce read': (name) => createFakeChain({ used: () => { throw secretError(name) } }),
     'the timestamp read': (name) => createFakeChain({ used: false, timestamp: () => { throw secretError(name) } }),
+    'the timestamp read after a cancel': (name) => createFakeChain({ used: true, transfer: CANCELED, timestamp: () => { throw secretError(name) } }),
     'the transfer search': (name) => createFakeChain({ used: true, transfer: () => { throw secretError(name) } })
   }
 
