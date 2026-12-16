@@ -152,7 +152,7 @@
 npm install @space-uy/wdk-protocol-x402-evm
 ```
 
-The demo client `with-module.ts` uses this same configuration:
+The demo client `with-module.ts` uses this configuration, with the demo's SQLite store in place of `createMemorySpendStore()`:
 
 ```js
 import { ASSET_CATALOG, createMemorySpendStore, createRpcChainView, createX402Client } from '@space-uy/wdk-protocol-x402-evm'
