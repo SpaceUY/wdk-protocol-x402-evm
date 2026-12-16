@@ -160,8 +160,17 @@ describe('paying', () => {
     expect(await result.response.text()).toBe('the report')
     expect(result.payment).toMatchObject({ paymentId: 'pay-1', network: NETWORK, assetId: 'USDC', amount: 20_000n, payer: PAYER, payTo: PAY_TO })
     expect(account.state.signatures).toBe(1)
-    expect(entryOf(store)).toMatchObject({ status: 'settled', evidence: { kind: 'settlement', txHash: TX_HASH } })
+    expect(entryOf(store)).toMatchObject({ status: 'settled', evidence: { kind: 'settlement', txHash: TX_HASH, source: 'seller' } })
     expect(seller.calls).toHaveLength(2)
+  })
+
+  test('settles a successful receipt without a txHash, as from the seller', async () => {
+    const { client, store } = setup({ seller: createSeller({ paid: () => paidResponse(receipt({ transaction: '' })) }) })
+
+    const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+
+    expect(result).toMatchObject({ status: 'settled', txHash: undefined })
+    expect(entryOf(store).evidence).toEqual({ kind: 'settlement', txHash: undefined, source: 'seller' })
   })
 
   test('looks up the paymentId in the store before any HTTP', async () => {
@@ -461,7 +470,10 @@ describe('an uncertain answer after the reservation', () => {
     ['a second 402', () => response402()],
     ['a receipt for another network', () => paidResponse(receipt({ network: 'eip155:8453' }))],
     ['a receipt for another payer', () => paidResponse(receipt({ payer: '0x' + 'bb'.repeat(20) }))],
-    ['a receipt that says the settlement failed', () => paidResponse(receipt({ success: false, transaction: '' }))]
+    ['a receipt that says the settlement failed', () => paidResponse(receipt({ success: false, transaction: '' }))],
+    ['a receipt with a short txHash', () => paidResponse(receipt({ transaction: '0x1234' }))],
+    ['a receipt with a txHash that is not hex', () => paidResponse(receipt({ transaction: '0x' + 'zz'.repeat(32) }))],
+    ['a receipt with a txHash without 0x', () => paidResponse(receipt({ transaction: 'ef'.repeat(32) }))]
   ])('%s returns pending, keeps the reservation and never releases it', async (_name, paid) => {
     const { client, store, account } = setup({ seller: createSeller({ paid }) })
 
@@ -507,6 +519,12 @@ describe('an uncertain answer after the reservation', () => {
     expect(result).toMatchObject({ status: 'pending', paymentId: 'pay-1', reason: expect.stringContaining('TimeoutError') })
     expect(entryOf(store).status).toBe('pending')
     expect(store.calls.release).toBe(0)
+  })
+
+  test('a malformed txHash says so in the reason', async () => {
+    const { client } = setup({ seller: createSeller({ paid: () => paidResponse(receipt({ transaction: '0x1234' })) }) })
+
+    expect(await client.fetch(URL_REPORT, { paymentId: 'pay-1' })).toMatchObject({ status: 'pending', reason: 'The receipt has a malformed transaction hash' })
   })
 
   test('the reason never carries the URL or its query', async () => {
@@ -838,7 +856,7 @@ describe('payments.reconcile', () => {
     const result = await client.payments.reconcile('pay-1')
 
     expect(result).toMatchObject({ status: 'settled', paymentId: 'pay-1', txHash: TX_HASH })
-    expect(entryOf(store).status).toBe('settled')
+    expect(entryOf(store)).toMatchObject({ status: 'settled', evidence: { kind: 'settlement', txHash: TX_HASH, source: 'chain' } })
     expect(events.map((event) => event.type)).toEqual(['signed', 'pending', 'settled'])
   })
 

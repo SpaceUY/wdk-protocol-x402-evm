@@ -125,6 +125,15 @@ export function createMemorySpendStore () {
       const entry = find(key)
       if (entry.status === 'pending') entry.reason = reason
       return copy(entry)
+    },
+
+    async verifySettlement (key, evidence) {
+      if (evidence.kind !== 'settlement' || evidence.source !== 'chain') {
+        throw new Error('verifySettlement needs settlement evidence from the chain')
+      }
+      const entry = find(key)
+      if (entry.status === 'settled' && entry.evidence?.source !== 'chain') entry.evidence = copy(evidence)
+      return copy(entry)
     }
   }
 }

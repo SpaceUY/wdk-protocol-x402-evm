@@ -15,6 +15,7 @@ const VALID_BEFORE = 1_700_000_300
 const KEY = { budgetId: 'budget-1', paymentId: 'pay-1' }
 const MATCH = { matches: true, txHash: TX_HASH }
 const CANCELED = { matches: false, canceled: true, txHash: TX_HASH }
+const SELLER_TX = '0x' + '5e'.repeat(32)
 
 const baseEntry = (overrides = {}) => ({
   ...KEY,
@@ -55,9 +56,9 @@ describe('reconcilePayment: unknown and closed attempts', () => {
     expect(chain.total()).toBe(0)
   })
 
-  test('returns the stored state of a settled attempt without touching the chain', async () => {
+  test('returns the stored state of a settlement verified on chain without touching the chain', async () => {
     const { store, chain, events, reconcile } = await setup()
-    await store.confirm(KEY, { kind: 'settlement', txHash: TX_HASH })
+    await store.confirm(KEY, { kind: 'settlement', txHash: TX_HASH, source: 'chain' })
 
     const result = await reconcile()
 
@@ -88,7 +89,7 @@ describe('reconcilePayment: the transfer happened', () => {
     const result = await reconcile()
 
     expect(result).toMatchObject({ status: 'settled', paymentId: 'pay-1', txHash: TX_HASH })
-    expect(await store.get(KEY)).toMatchObject({ status: 'settled', evidence: { kind: 'settlement', txHash: TX_HASH } })
+    expect(await store.get(KEY)).toMatchObject({ status: 'settled', evidence: { kind: 'settlement', txHash: TX_HASH, source: 'chain' } })
     expect(events).toEqual([{ type: 'settled', paymentId: 'pay-1', network: NETWORK, assetId: 'USDC', amount: 20_000n, txHash: TX_HASH }])
     expect(statusAtEvent).toEqual(['settled'])
   })
@@ -103,17 +104,14 @@ describe('reconcilePayment: the transfer happened', () => {
     expect(chain.queries.findTransfer[0]).toEqual({ network: NETWORK, contract: USDC, payer: PAYER, payTo: PAY_TO, amount: 20_000n, nonce: NONCE, txHash: undefined })
   })
 
-  test('passes the txHash of the entry evidence to findTransfer', async () => {
+  test('never passes the txHash of the seller to findTransfer: the transfer is found by the nonce', async () => {
     const chain = createFakeChain({ used: true, transfer: MATCH })
-    const { store, events } = await setup({ chain })
-    const withEvidence = {
-      ...store,
-      get: async (key) => ({ ...(await store.get(key)), evidence: { kind: 'settlement', txHash: TX_HASH } })
-    }
+    const { store, reconcile } = await setup({ chain })
+    await store.confirm(KEY, { kind: 'settlement', txHash: SELLER_TX, source: 'seller' })
 
-    await reconcilePayment({ key: KEY, store: withEvidence, chain, emit: async (event) => { events.push(event) } })
+    await reconcile()
 
-    expect(chain.queries.findTransfer[0].txHash).toBe(TX_HASH)
+    expect(chain.queries.findTransfer[0]).not.toHaveProperty('txHash')
   })
 
   test.each([
@@ -139,6 +137,69 @@ describe('reconcilePayment: the transfer happened', () => {
 
     expect((await store.get(KEY)).status).toBe('pending')
     expect(chain.calls.getConfirmedTimestamp).toBe(0)
+  })
+})
+
+describe('reconcilePayment: a settlement from the seller', () => {
+  const settledBySeller = async (chain, evidence = { kind: 'settlement', txHash: SELLER_TX, source: 'seller' }) => {
+    const context = await setup({ chain })
+    await context.store.confirm(KEY, evidence)
+    return { ...context, before: await context.store.get(KEY) }
+  }
+
+  test('the chain confirms it: the evidence becomes the chain one, with no new event', async () => {
+    const { store, events, reconcile } = await settledBySeller(createFakeChain({ used: true, transfer: MATCH }))
+
+    const result = await reconcile()
+
+    expect(result).toMatchObject({ status: 'settled', paymentId: 'pay-1', txHash: TX_HASH })
+    expect(await store.get(KEY)).toMatchObject({ status: 'settled', evidence: { kind: 'settlement', txHash: TX_HASH, source: 'chain' } })
+    expect(events).toEqual([])
+  })
+
+  test('an entry without source is verified too', async () => {
+    const { store, reconcile } = await settledBySeller(createFakeChain({ used: true, transfer: MATCH }), { kind: 'settlement', txHash: SELLER_TX })
+
+    await reconcile()
+
+    expect((await store.get(KEY)).evidence).toEqual({ kind: 'settlement', txHash: TX_HASH, source: 'chain' })
+  })
+
+  test('once verified, reconcile does not read the chain again', async () => {
+    const { chain, reconcile } = await settledBySeller(createFakeChain({ used: true, transfer: MATCH }))
+
+    const first = await reconcile()
+    const reads = chain.total()
+
+    expect(await reconcile()).toEqual(first)
+    expect(chain.total()).toBe(reads)
+  })
+
+  test.each([
+    ['no matching transfer', { used: true, transfer: { matches: false } }],
+    ['an unused authorization that expired', { used: false, timestamp: VALID_BEFORE + 1 }],
+    ['an unused authorization that has not expired', { used: false, timestamp: VALID_BEFORE - 1 }],
+    ['a canceled authorization', { used: true, transfer: CANCELED, timestamp: VALID_BEFORE + 1 }],
+    ['a chain that cannot be read', { used: () => { throw secretError('TimeoutError') } }]
+  ])('%s leaves it as it is: settled, never released, with no event', async (_name, answers) => {
+    const { store, events, before, reconcile } = await settledBySeller(createFakeChain(answers))
+
+    const result = await reconcile()
+
+    expect(result).toMatchObject({ status: 'settled', paymentId: 'pay-1', txHash: SELLER_TX })
+    expect(await store.get(KEY)).toEqual(before)
+    expect(events).toEqual([])
+  })
+
+  test('a store without verifySettlement keeps it as it is instead of throwing', async () => {
+    const { store, events, before, reconcile } = await settledBySeller(createFakeChain({ used: true, transfer: MATCH }))
+    delete store.verifySettlement
+
+    const result = await reconcile()
+
+    expect(result).toMatchObject({ status: 'settled', paymentId: 'pay-1', txHash: SELLER_TX })
+    expect(await store.get(KEY)).toEqual(before)
+    expect(events).toEqual([])
   })
 })
 

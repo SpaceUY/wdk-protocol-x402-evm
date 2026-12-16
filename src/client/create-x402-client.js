@@ -43,6 +43,7 @@ import { createX402Codec } from './x402-codec.js'
  */
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
+const TX_HASH = /^0x[0-9a-fA-F]{64}$/
 
 // An unread body keeps its connection busy until the garbage collector runs.
 const discard = (/** @type {Response} */ response) => { response.body?.cancel().catch(() => {}) }
@@ -186,8 +187,11 @@ export function createX402Client (config) {
       if (!receipt.success || receipt.network !== intent.network || !sameAddress(receipt.payer, intent.payer)) {
         return await unconfirmed('The receipt does not match this payment')
       }
+      if (receipt.txHash !== undefined && !TX_HASH.test(receipt.txHash)) {
+        return await unconfirmed('The receipt has a malformed transaction hash')
+      }
 
-      await store.confirm(key, { kind: 'settlement', txHash: receipt.txHash })
+      await store.confirm(key, { kind: 'settlement', txHash: receipt.txHash, source: 'seller' })
       const { paymentId, network, assetId, amount } = intent
       await emit({ type: 'settled', paymentId, network, assetId, amount, txHash: receipt.txHash })
       return { status: 'settled', paymentId, payment: intent, txHash: receipt.txHash, response }
