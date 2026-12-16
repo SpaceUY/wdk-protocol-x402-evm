@@ -41,5 +41,5 @@ export function resultOf (entry, target) {
     const closedWith = /** @type {import('../types.js').Evidence} */ (evidence)
     return { status: 'released', paymentId, evidence: closedWith }
   }
-  return { status: 'pending', paymentId, reason: 'The payment is still pending; reconcile it before paying again' }
+  return { status: 'pending', paymentId, reason: entry.reason ?? 'The payment is still pending; reconcile it before paying again' }
 }

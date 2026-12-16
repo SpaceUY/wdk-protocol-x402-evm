@@ -11,6 +11,15 @@ describe('emitPaymentEvent', () => {
     expect(received).toEqual([event])
   })
 
+  test('passes the reason of a pending event', async () => {
+    const received = []
+    const pending = { type: 'pending', paymentId: 'pay-1', reason: 'The response has no readable receipt' }
+
+    await emitPaymentEvent((e) => { received.push(e) }, pending)
+
+    expect(received).toEqual([pending])
+  })
+
   test('does nothing without a callback', async () => {
     await expect(emitPaymentEvent(undefined, event)).resolves.toBeUndefined()
   })

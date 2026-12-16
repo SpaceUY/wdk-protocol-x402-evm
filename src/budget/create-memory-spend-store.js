@@ -118,6 +118,13 @@ export function createMemorySpendStore () {
         throw new Error(`Cannot release an entry that is ${entry.status}`)
       }
       return copy(entry)
+    },
+
+    // A closed entry is returned as it is: the note can lose a race with confirm or release.
+    async notePending (key, reason) {
+      const entry = find(key)
+      if (entry.status === 'pending') entry.reason = reason
+      return copy(entry)
     }
   }
 }

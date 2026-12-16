@@ -112,7 +112,12 @@ export function createX402Client (config) {
   /** @param {PaymentIntent} intent @param {string} reason @returns {Promise<PaymentResult>} */
   async function pending (intent, reason) {
     const { paymentId, network, assetId, amount } = intent
-    await emit({ type: 'pending', paymentId, network, assetId, amount })
+    try {
+      await store.notePending({ budgetId: budget.id, paymentId }, reason)
+    } catch {
+      // The reason is informative: failing to save it never changes the payment.
+    }
+    await emit({ type: 'pending', paymentId, network, assetId, amount, reason })
     return { status: 'pending', paymentId, reason }
   }
 

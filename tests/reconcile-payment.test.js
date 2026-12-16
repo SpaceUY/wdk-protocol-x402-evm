@@ -171,6 +171,16 @@ describe('reconcilePayment: the authorization expired unused', () => {
     expect(events).toEqual([])
   })
 
+  test('a reconcile that stays pending saves its reason in the store', async () => {
+    const { store, reconcile } = await setup({ chain: createFakeChain({ used: false, timestamp: VALID_BEFORE }) })
+    await store.notePending(KEY, 'The response has no readable receipt')
+
+    const result = await reconcile()
+
+    expect(result.reason).toBe('The authorization has not expired at the confirmed block yet')
+    expect(await store.get(KEY)).toMatchObject({ status: 'pending', reason: result.reason })
+  })
+
   test('a transfer that lands between the two reads settles instead of releasing', async () => {
     let reads = 0
     const chain = createFakeChain({ used: () => ++reads > 1, transfer: MATCH, timestamp: VALID_BEFORE + 1 })

@@ -45,6 +45,14 @@ export function createFakeSpendStore (reservations = []) {
     release: async (key, evidence) => {
       calls.release++
       return transition(key, evidence.kind === 'rejected_before_signing' ? 'rejected' : 'released', evidence)
+    },
+    notePending: async (key, reason) => {
+      const entry = entries.get(entryKey(key))
+      if (!entry) throw new Error('No such entry')
+      if (entry.status !== 'pending') return entry
+      const next = { ...entry, reason }
+      entries.set(entryKey(key), next)
+      return next
     }
   }
 }
