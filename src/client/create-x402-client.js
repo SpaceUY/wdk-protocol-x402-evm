@@ -89,9 +89,9 @@ async function fingerprintOf (target) {
  */
 export function createX402Client (config) {
   const { networks, assets, rules, budget, onPaymentEvent, createCodec = createX402Codec, now = Date.now, requestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS } = config
-  assertOrigins(rules.allowedOrigins)
   // Also here: an injected authorizer does not check them, and the offer selection uses maxPerPayment.
   assertLimits(rules, budget)
+  assertOrigins(rules.allowedOrigins)
   const { store } = budget
   const doFetch = config.fetch ?? ((input, init) => globalThis.fetch(input, init))
   const authorizer = config.authorizer ?? createAuthorizer({ networks, assets, rules, budget })

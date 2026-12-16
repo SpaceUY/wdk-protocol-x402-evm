@@ -99,7 +99,12 @@ describe('the config', () => {
     ['a maxValiditySeconds as text', { maxValiditySeconds: '300' }],
     ['a maxValiditySeconds of 0', { maxValiditySeconds: 0 }],
     ['a negative maxValiditySeconds', { maxValiditySeconds: -1 }],
-    ['a maxValiditySeconds with decimals', { maxValiditySeconds: 1.5 }]
+    ['a maxValiditySeconds with decimals', { maxValiditySeconds: 1.5 }],
+    ['a missing allowedRecipients', { allowedRecipients: undefined }],
+    ['an allowedRecipients that is not an array', { allowedRecipients: PAY_TO }],
+    ['a malformed address in allowedRecipients', { allowedRecipients: ['0x1234'] }],
+    ['a recipient that is not text', { allowedRecipients: [{ toString: () => PAY_TO }] }],
+    ['an allowedOrigins that is not an array', { allowedOrigins: SELLER }]
   ])('refuses %s when the client is created, with zero signatures', (_name, { dailyLimits = { USDC: 1_000_000n }, ...rules }) => {
     const account = createFakeAccount({ address: PAYER })
     const create = () => createX402Client({
@@ -113,6 +118,10 @@ describe('the config', () => {
     expect(create).toThrow(PaymentError)
     expect(create).toThrow(expect.objectContaining({ code: 'INVALID_CONFIG' }))
     expect(account.state.signatures).toBe(0)
+  })
+
+  test('accepts an empty allowedRecipients, which pays no one', () => {
+    expect(() => setup({ rules: { allowedRecipients: [] } })).not.toThrow()
   })
 })
 
