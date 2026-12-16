@@ -221,7 +221,7 @@ The store keeps the budget, the reservations and the result of each attempt. `cr
 | `release(key, evidence)` | `pending` → `rejected` or `released`, by `evidence.kind`. |
 | `notePending(key, reason)` | Save why a `pending` entry is still pending (the last one replaces it). A closed entry is returned as it is; an unknown key throws. |
 
-Every transition must be atomic and idempotent: two parallel attempts for the same payment must produce one winner, and only the winner reaches the signer. The full types (`SpendEntry`, `Evidence`, `ReserveResult`) ship with the package, in `types/`.
+Every transition must be atomic and idempotent: two parallel attempts for the same payment must produce one winner, and only the winner reaches the signer. The full types (`SpendEntry`, `Evidence`, `ReserveResult`) ship with the package and are exported from its entry point (`import('@space-uy/wdk-protocol-x402-evm').SpendStore`).
 
 ## Assets and networks
 
