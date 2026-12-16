@@ -519,6 +519,28 @@ describe('an uncertain answer after the reservation', () => {
     expect(result.reason).not.toMatch(/s3cret|seller\.example/)
   })
 
+  test('saves the reason in the store, and a retry with the same paymentId returns it', async () => {
+    const { client, store, account } = setup({ seller: createSeller({ paid: () => new Response('oops', { status: 500 }) }) })
+
+    const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+    const again = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+
+    expect(entryOf(store)).toMatchObject({ status: 'pending', reason: result.reason })
+    expect(again).toEqual({ status: 'pending', paymentId: 'pay-1', reason: result.reason })
+    expect(account.state.signatures).toBe(1)
+  })
+
+  test('a store that fails to save the reason leaves the payment pending with its reason', async () => {
+    const { client, store, events } = setup({ seller: createSeller({ paid: () => new Response('oops', { status: 500 }) }) })
+    store.notePending = async () => { throw new Error('db down') }
+
+    const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+
+    expect(result).toMatchObject({ status: 'pending', paymentId: 'pay-1', reason: expect.any(String) })
+    expect(entryOf(store).status).toBe('pending')
+    expect(events.map((event) => event.type)).toEqual(['signed', 'pending'])
+  })
+
   test('a store that fails to record the settlement leaves it pending instead of throwing', async () => {
     const { client, store, events } = setup()
     store.confirm = async () => { throw new Error('db down') }
@@ -731,10 +753,11 @@ describe('events', () => {
   test('an uncertain payment emits signed then pending, with the reservation still open', async () => {
     const { client, events, statusAtEvent } = setup({ seller: createSeller({ paid: () => new Response('oops', { status: 500 }) }) })
 
-    await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+    const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
 
     expect(events.map((event) => event.type)).toEqual(['signed', 'pending'])
-    expect(events[1]).toMatchObject({ paymentId: 'pay-1', network: NETWORK, assetId: 'USDC', amount: 20_000n })
+    expect(events[1]).toMatchObject({ paymentId: 'pay-1', network: NETWORK, assetId: 'USDC', amount: 20_000n, reason: expect.any(String) })
+    expect(events[1].reason).toBe(result.reason)
     expect(statusAtEvent).toEqual(['pending', 'pending'])
   })
 
@@ -789,6 +812,17 @@ describe('events', () => {
 
     expect(events.length).toBeGreaterThan(0)
     expect(text).not.toMatch(/s3cret|token|abab|signature|authorization/i)
+  })
+
+  test('the reason of the pending event never carries the URL or its query', async () => {
+    const seller = createSeller({ paid: () => { throw new TypeError(`fetch failed for ${SELLER}/report?token=s3cret`) } })
+    const { client, events } = setup({ seller })
+
+    await client.fetch(`${SELLER}/report?token=s3cret`, { paymentId: 'pay-1' })
+
+    const pending = events.find((event) => event.type === 'pending')
+    expect(pending.reason).toEqual(expect.any(String))
+    expect(pending.reason).not.toMatch(/s3cret|seller\.example/)
   })
 })
 

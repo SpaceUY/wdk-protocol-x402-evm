@@ -217,6 +217,7 @@ The store keeps the budget, the reservations and the result of each attempt. `cr
 | `reservePending(entry, { dailyLimit, observedBalance })` | **Atomically** check the daily limit and the free balance and reserve. Returns `won`, `existing`, `conflict` or `limit_exceeded` (`DAILY_BUDGET_EXCEEDED` or `NO_FUNDED_NETWORK`). |
 | `confirm(key, evidence)` | `pending` → `settled`. |
 | `release(key, evidence)` | `pending` → `rejected` or `released`, by `evidence.kind`. |
+| `notePending(key, reason)` | Save why a `pending` entry is still pending (the last one replaces it). A closed entry is returned as it is; an unknown key throws. |
 
 Every transition must be atomic and idempotent: two parallel attempts for the same payment must produce one winner, and only the winner reaches the signer. The full types (`SpendEntry`, `Evidence`, `ReserveResult`) ship with the package, in `types/`.
 
@@ -241,13 +242,13 @@ The token must implement EIP-3009 `transferWithAuthorization`. `rules.maxPerPaym
 
 ## Events
 
-`onPaymentEvent(event)` is called after each state is persisted, with `{ type, paymentId, network?, assetId?, amount?, code?, txHash? }`:
+`onPaymentEvent(event)` is called after each state is persisted, with `{ type, paymentId, network?, assetId?, amount?, code?, txHash?, reason? }`:
 
 | `type` | When |
 |---|---|
 | `rejected` | A denial before signing (`code` has the `PaymentErrorCode`). |
 | `signed` | The account signed. Exactly one per payment. |
-| `pending` | The outcome is uncertain. |
+| `pending` | The outcome is uncertain (`reason` says why). |
 | `settled` | The seller's receipt reported success, or `reconcile` found the transfer on chain (`txHash`). |
 | `released` | A reservation was closed by evidence. |
 

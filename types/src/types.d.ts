@@ -150,6 +150,10 @@ export type SpendEntry = {
     nonce: string;
     status: SpendStatus;
     evidence?: Evidence;
+    /**
+     * Why the attempt is still pending, from the last client or reconcile run.
+     */
+    reason?: string;
 };
 export type SpendKey = {
     budgetId: string;
@@ -202,6 +206,10 @@ export type SpendStore = {
      * pending -> rejected | released, by evidence.kind
      */
     release: (key: SpendKey, evidence: Evidence) => Promise<SpendEntry>;
+    /**
+     * Records why a pending attempt is still pending. A closed entry is returned as it is.
+     */
+    notePending: (key: SpendKey, reason: string) => Promise<SpendEntry>;
 };
 export type PaymentEvent = {
     type: "rejected" | "signed" | "pending" | "settled" | "released";
@@ -211,6 +219,10 @@ export type PaymentEvent = {
     amount?: bigint;
     code?: string;
     txHash?: string;
+    /**
+     * Why the payment is pending; never carries the URL.
+     */
+    reason?: string;
 };
 /**
  * Result of client.fetch and client.payments.reconcile.

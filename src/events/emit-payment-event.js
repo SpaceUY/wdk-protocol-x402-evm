@@ -12,8 +12,8 @@
 export async function emitPaymentEvent (handler, event) {
   if (!handler) return
   // Copy only the typedef fields: whatever else the caller holds (signature, URL) never reaches the app.
-  const { type, paymentId, network, assetId, amount, code, txHash } = event
-  const fields = Object.entries({ type, paymentId, network, assetId, amount, code, txHash }).filter(([, value]) => value !== undefined)
+  const { type, paymentId, network, assetId, amount, code, txHash, reason } = event
+  const fields = Object.entries({ type, paymentId, network, assetId, amount, code, txHash, reason }).filter(([, value]) => value !== undefined)
   const safe = /** @type {PaymentEvent} */ (Object.fromEntries(fields))
   try {
     await handler(safe)

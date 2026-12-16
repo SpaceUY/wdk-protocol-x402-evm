@@ -61,5 +61,10 @@ export async function reconcilePayment ({ key, store, chain, emit }) {
     await emit({ type: 'released', paymentId, network, assetId, amount })
     return resultOf(closed)
   }
+  try {
+    await store.notePending(key, seen.reason)
+  } catch {
+    // The reason is informative: failing to save it never changes the payment.
+  }
   return { status: 'pending', paymentId, reason: seen.reason }
 }

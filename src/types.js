@@ -105,6 +105,7 @@
  * @property {string} nonce
  * @property {SpendStatus} status
  * @property {Evidence} [evidence]
+ * @property {string} [reason] Why the attempt is still pending, from the last client or reconcile run.
  */
 
 /**
@@ -136,6 +137,7 @@
  * @property {(entry: Omit<SpendEntry, 'status' | 'evidence'>, limits: ReserveLimits) => Promise<ReserveResult>} reservePending
  * @property {(key: SpendKey, evidence: Evidence) => Promise<SpendEntry>} confirm pending -> settled
  * @property {(key: SpendKey, evidence: Evidence) => Promise<SpendEntry>} release pending -> rejected | released, by evidence.kind
+ * @property {(key: SpendKey, reason: string) => Promise<SpendEntry>} notePending Records why a pending attempt is still pending. A closed entry is returned as it is.
  */
 
 /**
@@ -147,6 +149,7 @@
  * @property {bigint} [amount]
  * @property {string} [code]
  * @property {string} [txHash]
+ * @property {string} [reason] Why the payment is pending; never carries the URL.
  */
 
 /**

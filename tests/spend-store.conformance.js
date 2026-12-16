@@ -160,6 +160,37 @@ export function runSpendStoreConformance (name, createStore) {
       })
     })
 
+    describe('notePending', () => {
+      it('saves the reason on a pending entry', async () => {
+        await store.reservePending(entry(), limits())
+        const noted = await store.notePending(KEY, 'no receipt')
+        expect(noted).toMatchObject({ status: 'pending', reason: 'no receipt' })
+        expect(await store.get(KEY)).toEqual(noted)
+      })
+
+      it('replaces the reason with the last one', async () => {
+        await store.reservePending(entry(), limits())
+        await store.notePending(KEY, 'no receipt')
+        await store.notePending(KEY, 'chain not read')
+        expect((await store.get(KEY)).reason).toBe('chain not read')
+      })
+
+      it.each([
+        ['settled', (s) => s.confirm(KEY, SETTLEMENT)],
+        ['rejected', (s) => s.release(KEY, { kind: 'rejected_before_signing', code: 'POLICY_DENIED' })],
+        ['released', (s) => s.release(KEY, { kind: 'expired_unsettled' })]
+      ])('returns a %s entry as it is, without throwing', async (_status, close) => {
+        await store.reservePending(entry(), limits())
+        const closed = await close(store)
+        expect(await store.notePending(KEY, 'late')).toEqual(closed)
+        expect(await store.get(KEY)).toEqual(closed)
+      })
+
+      it('throws for an unknown key', async () => {
+        await expect(store.notePending(KEY, 'no receipt')).rejects.toThrow()
+      })
+    })
+
     describe('idempotence and invalid transitions', () => {
       const REJECTION = { kind: 'rejected_before_signing', code: 'POLICY_DENIED' }
       const EXPIRY = { kind: 'expired_unsettled' }
