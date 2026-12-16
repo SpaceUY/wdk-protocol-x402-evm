@@ -1,5 +1,4 @@
-// Owner: Dev 2 (B2). Consumed by: client (Dev 2).
-// The authorizer (Dev 1) is the source of truth for the rules; this only picks, so it never replaces those checks.
+// The authorizer is the source of truth for the rules; this only picks, so it never replaces those checks.
 
 import { isAddress, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'

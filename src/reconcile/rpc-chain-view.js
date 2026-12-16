@@ -1,4 +1,4 @@
-// Owner: Dev 2 (B5). Consumed by: reconcile (Dev 2) and the app, which passes it to createX402Client as `chain`.
+// Used by reconcile and by the app, which passes it to createX402Client as `chain`.
 
 import { sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'

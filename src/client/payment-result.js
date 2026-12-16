@@ -1,4 +1,4 @@
-// Owner: Dev 2 (B4, B5). Shared by the client and reconcile: one mapping from a stored attempt to a PaymentResult.
+// Shared by the client and reconcile: one mapping from a stored attempt to a PaymentResult.
 
 import { PaymentError } from '../errors.js'
 

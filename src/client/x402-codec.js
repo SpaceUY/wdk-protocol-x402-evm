@@ -1,4 +1,3 @@
-// Owner: Dev 2 (B1). Consumed by: client (Dev 2).
 // Isolates the x402 SDK so it can be swapped if the pinned version does not work.
 
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader, encodePaymentSignatureHeader } from '@x402/core/http'

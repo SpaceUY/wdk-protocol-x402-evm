@@ -1,5 +1,3 @@
-// Owner: Dev 2 (D1).
-
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').NetworkId} NetworkId */

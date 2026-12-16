@@ -1,4 +1,4 @@
-// Owner: Dev 2 (B4, B5). This is the public entry point of the package.
+// This is the public entry point of the package.
 
 import { createAuthorizer } from '../authorization/create-authorizer.js'
 import { assertLimits, CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'

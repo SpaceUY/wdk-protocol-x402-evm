@@ -1,5 +1,3 @@
-// Owner: Dev 2 (B2). Consumed by: network selection (B2) and client (Dev 2).
-
 /** @typedef {import('../types.js').AssetInfo} AssetInfo */
 
 /**

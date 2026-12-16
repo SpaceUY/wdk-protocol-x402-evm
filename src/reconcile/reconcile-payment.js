@@ -1,5 +1,3 @@
-// Owner: Dev 2 (B5). Consumed by: client (Dev 2).
-
 import { resultOf } from '../client/payment-result.js'
 
 /** @typedef {import('../types.js').SpendKey} SpendKey */

@@ -1,5 +1,3 @@
-// Owner: Dev 1 (A3). Consumed by: client (Dev 2).
-
 import { assertLimits, CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 
