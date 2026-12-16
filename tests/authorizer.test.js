@@ -87,6 +87,9 @@ describe('createAuthorizer', () => {
   describe('rules (zero reservations, zero signatures)', () => {
     it.each([
       ['ORIGIN_NOT_ALLOWED', { origin: 'https://evil.test' }],
+      ['ORIGIN_NOT_ALLOWED', { origin: 'https://api.seller.test:8443' }],
+      ['ORIGIN_NOT_ALLOWED', { origin: 'http://api.seller.test' }],
+      ['ORIGIN_NOT_ALLOWED', { origin: 'https://sub.api.seller.test' }],
       ['RECIPIENT_NOT_ALLOWED', { payTo: '0x' + '99'.repeat(20) }],
       ['AMOUNT_ABOVE_LIMIT', { amount: 20_001n }],
       ['UNSUPPORTED_ASSET', { asset: '0x' + 'dd'.repeat(20) }],

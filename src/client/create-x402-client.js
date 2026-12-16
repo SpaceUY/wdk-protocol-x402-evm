@@ -165,10 +165,10 @@ export function createX402Client (config) {
   }
 
   // From here the reservation is open: anything that is not a confirmed receipt is pending, never a failure.
-  /** @param {{ codec: X402Codec, url: string, signal?: AbortSignal, key: import('../types.js').SpendKey, intent: PaymentIntent, headers: Record<string, string> }} args @returns {Promise<PaymentResult>} */
-  async function submit ({ codec, url, signal, key, intent, headers }) {
+  /** @param {{ codec: X402Codec, target: URL, signal?: AbortSignal, key: import('../types.js').SpendKey, intent: PaymentIntent, headers: Record<string, string> }} args @returns {Promise<PaymentResult>} */
+  async function submit ({ codec, target, signal, key, intent, headers }) {
     try {
-      const response = await doFetch(url, { method: 'GET', headers, redirect: 'manual', signal: withTimeout(signal) })
+      const response = await doFetch(target.href, { method: 'GET', headers, redirect: 'manual', signal: withTimeout(signal) })
       // Only a settled payment hands the response to the caller.
       const unconfirmed = (/** @type {string} */ reason) => {
         discard(response)
@@ -206,7 +206,7 @@ export function createX402Client (config) {
 
       let first
       try {
-        first = await doFetch(url, { method: 'GET', redirect: 'manual', signal: withTimeout(signal) })
+        first = await doFetch(target.href, { method: 'GET', redirect: 'manual', signal: withTimeout(signal) })
       } catch (cause) {
         throw new Error('The request failed before any payment was made', { cause })
       }
@@ -230,7 +230,7 @@ export function createX402Client (config) {
       } finally {
         discard(first)
       }
-      return submit({ codec, url, signal, key, ...authorized })
+      return submit({ codec, target, signal, key, ...authorized })
     },
 
     payments: {

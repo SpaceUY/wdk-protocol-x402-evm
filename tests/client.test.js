@@ -187,6 +187,15 @@ describe('paying', () => {
     expect(second.headers['PAYMENT-SIGNATURE']).toEqual(expect.any(String))
   })
 
+  test('sends both requests to the normalized URL, the one it checks and fingerprints', async () => {
+    const { client, seller } = setup()
+
+    const result = await client.fetch('https://SELLER.example:443/report?b=2&a=1', { paymentId: 'pay-1' })
+
+    expect(result.status).toBe('settled')
+    expect(seller.calls.map((call) => call.url)).toEqual([URL_REPORT, URL_REPORT])
+  })
+
   test('aborts both requests when the caller aborts', async () => {
     const { client, seller } = setup()
     const controller = new AbortController()
@@ -417,6 +426,28 @@ describe('a redirect', () => {
   })
 })
 
+describe('an offer with several options', () => {
+  test('pays the first compatible option end to end, with one signature and one authorized request', async () => {
+    const OTHER_PAY_TO = '0x' + '33'.repeat(20)
+    const [option] = paymentRequired().accepts
+    const offer = paymentRequired({
+      accepts: [
+        { ...option, network: 'eip155:8453' },
+        { ...option, asset: '0x' + 'dd'.repeat(20) },
+        { ...option, amount: '10000', payTo: OTHER_PAY_TO }
+      ]
+    })
+    const { client, account, seller } = setup({ seller: createSeller({ offer }), rules: { allowedRecipients: [PAY_TO, OTHER_PAY_TO] } })
+
+    const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+
+    expect(result.status).toBe('settled')
+    expect(result.payment).toMatchObject({ network: NETWORK, asset: USDC, amount: 10_000n, payTo: OTHER_PAY_TO })
+    expect(account.state.signatures).toBe(1)
+    expect(seller.paidCalls()).toHaveLength(1)
+  })
+})
+
 describe('an uncertain answer after the reservation', () => {
   const abortedLater = (init) => new Promise((_resolve, reject) => {
     init.signal.addEventListener('abort', () => reject(init.signal.reason))
@@ -461,6 +492,17 @@ describe('an uncertain answer after the reservation', () => {
     const { client, store } = setup({ seller, requestTimeoutMs: 20 })
 
     const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1' })
+
+    expect(result).toMatchObject({ status: 'pending', paymentId: 'pay-1', reason: expect.stringContaining('TimeoutError') })
+    expect(entryOf(store).status).toBe('pending')
+    expect(store.calls.release).toBe(0)
+  })
+
+  test('the timeout also applies when the caller passes a signal that never aborts', async () => {
+    const seller = createSeller({ paid: abortedLater })
+    const { client, store } = setup({ seller, requestTimeoutMs: 20 })
+
+    const result = await client.fetch(URL_REPORT, { paymentId: 'pay-1', signal: new AbortController().signal })
 
     expect(result).toMatchObject({ status: 'pending', paymentId: 'pay-1', reason: expect.stringContaining('TimeoutError') })
     expect(entryOf(store).status).toBe('pending')
@@ -560,6 +602,15 @@ describe('an error before any attempt exists', () => {
     const { client, store, account } = setup({ seller: { fetch: hang, calls: [] }, requestTimeoutMs: 20 })
 
     await expect(client.fetch(URL_REPORT, { paymentId: 'pay-1' })).rejects.toThrow('The request failed before any payment was made')
+    expect(store.entries.size).toBe(0)
+    expect(account.state.signatures).toBe(0)
+  })
+
+  test('the timeout of the first request also applies when the caller passes a signal that never aborts', async () => {
+    const hang = (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)))
+    const { client, store, account } = setup({ seller: { fetch: hang, calls: [] }, requestTimeoutMs: 20 })
+
+    await expect(client.fetch(URL_REPORT, { paymentId: 'pay-1', signal: new AbortController().signal })).rejects.toThrow('The request failed before any payment was made')
     expect(store.entries.size).toBe(0)
     expect(account.state.signatures).toBe(0)
   })
