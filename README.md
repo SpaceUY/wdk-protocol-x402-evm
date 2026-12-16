@@ -142,8 +142,8 @@
 <blockquote>
   The native way needs the three Tether forks (<code>wdk-wallet</code>, <code>wdk</code>,
   <code>wdk-policies</code>). They are not published yet, so they are installed from <code>npm pack</code>
-  tarballs: <code>wdk-x402-demo</code> does it with <code>npm run install:forks</code>. The standalone way needs none
-  of them.
+  tarballs: <code>wdk-x402-demo</code> does it with <code>npm run install:forks</code> (see
+  <a href="#native-in-wdk-core">Native in WDK Core</a>). The standalone way needs none of them.
 </blockquote>
 
 ### Standalone
@@ -180,7 +180,7 @@ The in-memory store does not survive a restart. A store that does a restart impl
 
 ### Native in WDK Core
 
-> **Not usable from npm alone.** This entry needs the three Tether forks (`wdk-wallet`, `wdk`, `wdk-policies`), which are not published. We are waiting for Tether's approval to contribute those changes to their repositories. The entry ships in the package so the integration is ready for when they are; until then, install the forks from `npm pack` tarballs as `wdk-x402-demo` does.
+> **Not usable from npm alone.** This entry needs the three Tether forks (`wdk-wallet`, `wdk`, `wdk-policies`), which are not published. We are waiting for Tether's approval to contribute those changes to their repositories. The entry ships in the package so the integration is ready for when they are; until then, install the forks from `npm pack` tarballs, as listed under **Conditions on WDK Core** below.
 
 The main entry has no dependency on `@tetherto/wdk-wallet`. The native part lives in its own entry, `@space-uy/wdk-protocol-x402-evm/native`, and needs `@tetherto/wdk-wallet` installed (it is an optional peer dependency).
 
@@ -198,6 +198,16 @@ const client = createX402Client({ networks, assets, rules, budget, chain, author
 ```
 
 Two cases come back as `rejected`, with zero signatures and the original error in `cause`: the protocol is not registered (`PROTOCOL_UNAVAILABLE`) and a policy denies `authorizePayment` (`POLICY_DENIED`). Any other error is thrown, and the client leaves the payment `pending`.
+
+**Conditions on WDK Core**
+
+- **The three forks, for now.** They are temporary: the changes are waiting for Tether's approval to be merged into the official WDK packages, and once those are published they are installed from npm like any other dependency. Until then, install the forks from `npm pack` tarballs: clone `wdk`, `wdk-wallet`, `wdk-policies` and this repo next to `wdk-x402-demo`, and follow [its steps](https://github.com/SpaceUY/wdk-x402-demo#client-on-wdk-core): `npm run install:forks` packs the four and installs them in one `npm install --no-save`.
+- **One copy of `@tetherto/wdk-wallet`.** Core finds `X402Protocol` with `instanceof`. Check it with `npm run check:single-wallet` in the demo.
+- **Middlewares after `WdkPolicies.attach`**, or ones that modify the account in place. Otherwise neither policy runs.
+- **An explicit `ALLOW` rule for `authorizePayment` and for `signTypedData`** once any policy applies to the account. Without one, `NO_APPLICABLE_RULE`. Example in the [`wdk-policies` README](https://github.com/SpaceUY/wdk-policies#x402-payments).
+- **Versions:** tested with the forks in [Pinned versions](#pinned-versions). The unpublished changes on upstream `wdk-wallet` (the `protocolType` getter and the `Protocol` type) are not supported yet.
+
+**Global or per-account registration.** `wdk.registerProtocol(blockchain, label, X402ProtocolEvm, config)` builds the protocol for every account of that blockchain with the same `config`, so those accounts share `budget.id`, the store, the daily limit and the `paymentId` space. To keep them apart, register on each account with `account.registerProtocol` and its own `budget.id`, under a label that is not registered globally: a global registration with the same label wins.
 
 ## What we built
 
@@ -328,7 +338,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
 - Which origins and recipients are allowed.
 - The max price per payment and the maximum validity of an authorization.
 - The max spending per day, per asset (UTC day).
-- Limits are `bigint` in minimum units, 0 or more. Any other value makes `createX402Client` and `X402ProtocolEvm` throw a `PaymentError` with `INVALID_CONFIG` when they are created.
+- Limits are `bigint` in minimum units, 0 or more. Any other value makes `createX402Client` and `X402ProtocolEvm` throw a `PaymentError` with `INVALID_CONFIG` when they are created. The same happens when `allowedRecipients` is not an array of `0x` addresses or `allowedOrigins` is not an array. An empty list allows no one.
 - The networks, the asset catalog and where payments are saved (the store).
 
 **What `client.fetch` returns**
@@ -514,6 +524,14 @@ Not validated, so not supported yet: Safes that are not deployed (their signatur
   <tr>
     <td valign="top"><strong>Daily budget trusts the caller</strong></td>
     <td>Each payment is booked on the UTC day of the intent's <code>validAfter</code>, which whoever calls <code>authorizePayment</code> provides; the module does not compare it with its own clock. <code>client.fetch</code> takes it from the device clock. Code that calls <code>authorizePayment</code> directly can book a payment on another day.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Origin comes from the caller</strong></td>
+    <td>With <code>client.fetch</code>, the origin checked against <code>allowedOrigins</code> is the one of the requested URL after parsing, and both requests go to that normalized URL (<code>new URL(url).href</code>). Code that calls <code>authorizePayment</code> directly reports <code>intent.origin</code> itself, like <code>validAfter</code>; the module compares it as text. Only <code>createX402Client</code> checks at creation that each entry is written as <code>URL.origin</code>.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Cancelled authorizations</strong></td>
+    <td>If the payer cancels an authorization on chain (EIP-3009 <code>cancelAuthorization</code>), <code>authorizationState</code> reads <code>true</code> but there is no <code>AuthorizationUsed</code> event and no transfer. <code>reconcile</code> leaves the payment <code>pending</code> and its reservation stays taken; the expiry check does not run, because it only applies to an unused authorization.</td>
   </tr>
   <tr>
     <td valign="top"><strong>One signature per <code>paymentId</code>, per store</strong></td>
