@@ -150,6 +150,24 @@ describe('free resources', () => {
   })
 })
 
+describe('origins outside allowedOrigins', () => {
+  test.each([
+    ['another host', 'https://other.example/report'],
+    ['another scheme', 'http://seller.example/report'],
+    ['another port', 'https://seller.example:8443/report']
+  ])('rejects %s before the first request, with no signature and no row', async (_name, url) => {
+    const { client, account, seller, store, events } = setup()
+
+    const result = await client.fetch(url, { paymentId: 'pay-1' })
+
+    expect(result).toMatchObject({ status: 'rejected', paymentId: 'pay-1', error: { code: 'ORIGIN_NOT_ALLOWED' } })
+    expect(seller.calls).toHaveLength(0)
+    expect(account.state.signatures).toBe(0)
+    expect(store.entries.size).toBe(0)
+    expect(events).toEqual([{ type: 'rejected', paymentId: 'pay-1', code: 'ORIGIN_NOT_ALLOWED' }])
+  })
+})
+
 describe('paying', () => {
   test('pays a 402 and returns settled with the report, the receipt and the txHash', async () => {
     const { client, store, account, seller } = setup()
