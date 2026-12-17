@@ -199,6 +199,9 @@ export function createX402Client (config) {
   return {
     async fetch (url, { paymentId, signal }) {
       const target = new URL(url)
+      if (!rules.allowedOrigins.includes(target.origin)) {
+        return rejected(paymentId, new PaymentError('ORIGIN_NOT_ALLOWED', 'The origin is not allowed'))
+      }
       const key = { budgetId: budget.id, paymentId }
       const fingerprint = await fingerprintOf(target)
 

@@ -137,7 +137,7 @@ Amounts are `bigint` in minimum units (6 decimals for USDC: `20_000n` is 0.02), 
 |---|---|---|
 | `networks` | yes | `[{ network, getAccount }]`, in order of preference. `network` is a CAIP-2 id such as `'eip155:84532'`. `getAccount()` resolves to the account of step 1. |
 | `assets` | yes | The tokens it may pay with: an array of `AssetInfo`. `ASSET_CATALOG` has USDC on Base Sepolia. See [Assets and networks](#assets-and-networks). |
-| `rules.allowedOrigins` | yes | An array of origins the app may pay, written exactly as `new URL(url).origin` (lowercase, no path, no trailing slash). Anything else throws at creation, so a typo cannot silently deny every payment. `client.fetch` checks the origin of the parsed URL and sends both requests to its normalized form (`new URL(url).href`). |
+| `rules.allowedOrigins` | yes | An array of origins the app may pay, written exactly as `new URL(url).origin` (lowercase, no path, no trailing slash). Anything else throws at creation, so a typo cannot silently deny every payment. `client.fetch` checks the origin of the parsed URL before the first request (an origin outside the list returns `rejected` with `ORIGIN_NOT_ALLOWED`, free resources included) and sends both requests to its normalized form (`new URL(url).href`). |
 | `rules.allowedRecipients` | yes | An array of `0x` addresses (40 hex) that may receive the money (`payTo` of the offer). Anything else throws `INVALID_CONFIG` at creation. An empty array pays no one. |
 | `rules.maxPerPayment` | yes | Cap per payment, by logical asset: `{ USDC: 20_000n }`. A `bigint` of 0 or more; anything else throws `INVALID_CONFIG` at creation. |
 | `rules.maxValiditySeconds` | yes | Longest authorization the module will sign. An offer that asks for more is rejected with `AUTHORIZATION_TOO_LONG`. |
@@ -177,7 +177,7 @@ Known denials are `rejected` results with a `PaymentErrorCode`. Anything unexpec
 
 | `PaymentErrorCode` | When |
 |---|---|
-| `ORIGIN_NOT_ALLOWED` | The URL's origin is not in `rules.allowedOrigins`. |
+| `ORIGIN_NOT_ALLOWED` | The URL's origin is not in `rules.allowedOrigins`. `client.fetch` returns it before any request. |
 | `RECIPIENT_NOT_ALLOWED` | The offer's `payTo` is not in `rules.allowedRecipients`. |
 | `AMOUNT_ABOVE_LIMIT` | The price is above `rules.maxPerPayment` for that asset. |
 | `DAILY_BUDGET_EXCEEDED` | The price would pass `budget.dailyLimits` for the UTC day. |
