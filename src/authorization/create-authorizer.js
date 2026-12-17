@@ -1,5 +1,6 @@
 import { assertLimits, CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
+import { entryOf } from '../payments/attempt.js'
 
 /** @typedef {import('../types.js').PaymentIntent} PaymentIntent */
 /** @typedef {import('../types.js').TypedData} TypedData */
@@ -194,15 +195,7 @@ export function createAuthorizer (config) {
         fingerprint,
         // validAfter starts CLOCK_SKEW_SECONDS in the past: the day is the one of the moment of signing, not of that margin.
         utcDay: new Date((intent.validAfter + CLOCK_SKEW_SECONDS) * 1000).toISOString().slice(0, 10),
-        network: intent.network,
-        assetId: intent.assetId,
-        contract: intent.asset,
-        amount: intent.amount,
-        payer: intent.payer,
-        payTo: intent.payTo,
-        validAfter: intent.validAfter,
-        validBefore: intent.validBefore,
-        nonce: intent.nonce
+        ...entryOf(intent)
       }, { dailyLimit, observedBalance }))
 
       if (reservation.outcome === 'existing') return { status: 'existing', entry: reservation.entry }

@@ -5,8 +5,8 @@ import { assertLimits, CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 import { emitPaymentEvent } from '../events/emit-payment-event.js'
 import { selectFundedOption } from '../networks/select-funded-option.js'
+import { notePendingQuietly, resultOf } from '../payments/attempt.js'
 import { reconcilePayment } from '../reconcile/reconcile-payment.js'
-import { resultOf } from './payment-result.js'
 import { createX402Codec } from './x402-codec.js'
 
 /** @typedef {import('../types.js').NetworkConfig} NetworkConfig */
@@ -113,11 +113,7 @@ export function createX402Client (config) {
   /** @param {PaymentIntent} intent @param {string} reason @returns {Promise<PaymentResult>} */
   async function pending (intent, reason) {
     const { paymentId, network, assetId, amount } = intent
-    try {
-      await store.notePending({ budgetId: budget.id, paymentId }, reason)
-    } catch {
-      // The reason is informative: failing to save it never changes the payment.
-    }
+    await notePendingQuietly(store, { budgetId: budget.id, paymentId }, reason)
     await emit({ type: 'pending', paymentId, network, assetId, amount, reason })
     return { status: 'pending', paymentId, reason }
   }
