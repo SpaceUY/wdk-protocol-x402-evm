@@ -3,7 +3,7 @@
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader, encodePaymentSignatureHeader } from '@x402/core/http'
 import { validatePaymentRequired } from '@x402/core/schemas'
 
-import { sameAddress } from '../common.js'
+import { isHex, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').NetworkId} NetworkId */
@@ -143,7 +143,7 @@ export function createX402Codec () {
         primaryType: 'TransferWithAuthorization',
         message: authorization
       })
-      if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(signature)) {
+      if (!isHex(signature)) {
         throw new Error('sign did not return a hex signature')
       }
 
