@@ -1,5 +1,3 @@
-// Owner: Dev 1 (A2). Consumed by: client (Dev 2).
-
 /** @typedef {import('../types.js').SpendStore} SpendStore */
 /** @typedef {import('../types.js').SpendEntry} SpendEntry */
 /** @typedef {import('../types.js').SpendKey} SpendKey */

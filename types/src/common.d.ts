@@ -7,4 +7,7 @@
 export function assertLimits(rules: import("./types.js").Rules, budget: import("./types.js").BudgetConfig): void;
 export const CLOCK_SKEW_SECONDS: 600;
 export function sameAddress(a: string, b: string): boolean;
+export function isHex(value: unknown, bytes?: number): boolean;
 export function isAddress(value: unknown): boolean;
+export function isPolicyDenial(error: unknown): boolean;
+export function findCatalogAsset(assets: import("./types.js").AssetInfo[], network: string, contract: string): import("./types.js").AssetInfo;

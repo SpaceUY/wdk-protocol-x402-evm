@@ -1,5 +1,3 @@
-// Owner: Dev 2 (D1).
-
 import { X402Protocol } from '@tetherto/wdk-wallet/protocols'
 import { createAuthorizer } from '../authorization/create-authorizer.js'
 

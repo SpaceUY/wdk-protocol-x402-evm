@@ -9,8 +9,25 @@ export const CLOCK_SKEW_SECONDS = 600
 
 export const sameAddress = (/** @type {string} */ a, /** @type {string} */ b) => a.toLowerCase() === b.toLowerCase()
 
+// 0x and hex digits: exactly `bytes` bytes when given, any non-empty length otherwise.
+export const isHex = (/** @type {unknown} */ value, /** @type {number} */ bytes = 0) =>
+  typeof value === 'string' && new RegExp(`^0x[0-9a-fA-F]${bytes ? `{${bytes * 2}}` : '+'}$`).test(value)
+
 // Signers reject other spellings (wrong checksum, `0X`), and by then the budget is already reserved.
-export const isAddress = (/** @type {unknown} */ value) => typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/.test(value)
+export const isAddress = (/** @type {unknown} */ value) => isHex(value, 20)
+
+// wdk-policies throws PolicyViolationError when a policy denies, and nothing was signed. Detected by name:
+// this module does not depend on wdk-policies, so it cannot import the class.
+export const isPolicyDenial = (/** @type {unknown} */ error) => /** @type {Error} */ (error)?.name === 'PolicyViolationError'
+
+/**
+ * The catalog entry of a token contract on a network, or undefined.
+ * @param {import('./types.js').AssetInfo[]} assets
+ * @param {string} network
+ * @param {string} contract
+ */
+export const findCatalogAsset = (assets, network, contract) =>
+  assets.find((asset) => asset.network === network && sameAddress(asset.contract, contract))
 
 /**
  * A limit of the wrong type compares as never exceeded and switches the cap off, so it fails at startup.

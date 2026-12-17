@@ -1,5 +1,3 @@
-// Owner: Dev 2 (B4). Consumed by: client, reconcile (Dev 2).
-
 /** @typedef {import('../types.js').PaymentEvent} PaymentEvent */
 
 /**

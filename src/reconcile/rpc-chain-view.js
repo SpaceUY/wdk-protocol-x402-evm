@@ -1,4 +1,4 @@
-// Owner: Dev 2 (B5). Consumed by: reconcile (Dev 2) and the app, which passes it to createX402Client as `chain`.
+// Used by reconcile and by the app, which passes it to createX402Client as `chain`.
 
 import { sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
@@ -13,7 +13,7 @@ export const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11
 export const AUTHORIZATION_CANCELED_TOPIC = '0x1cdd46ff242716cdaa72d159d339a485b3438398348d68f09d7c8c0a59353d81' // AuthorizationCanceled(address,bytes32)
 
 const REQUEST_TIMEOUT_MS = 10_000
-// shortcut: searches only the last 50_000 blocks (about a day on Base, 2 s blocks); raise `lookbackBlocks` if older payments must be reconciled.
+// shortcut: searches only the last 50_000 blocks (about 2.8 hours on Base, 0.2 s blocks); raise `lookbackBlocks` if older payments must be reconciled.
 const DEFAULT_LOOKBACK_BLOCKS = 50_000
 // The public Base RPC refuses eth_getLogs ranges above 200 blocks.
 const DEFAULT_LOG_PAGE_BLOCKS = 200

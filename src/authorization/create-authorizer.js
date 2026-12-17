@@ -1,7 +1,6 @@
-// Owner: Dev 1 (A3). Consumed by: client (Dev 2).
-
-import { assertLimits, CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
+import { assertLimits, CLOCK_SKEW_SECONDS, findCatalogAsset, isHex, isPolicyDenial, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
+import { entryOf } from '../payments/attempt.js'
 
 /** @typedef {import('../types.js').PaymentIntent} PaymentIntent */
 /** @typedef {import('../types.js').TypedData} TypedData */
@@ -46,7 +45,6 @@ const TRANSFER_WITH_AUTHORIZATION = [
 const MAX_DATE_SECONDS = 8_640_000_000_000 // the latest instant a JS Date can hold; keeps `utcDay` computable (it adds the clock skew)
 
 const isText = (/** @type {unknown} */ value) => typeof value === 'string' && value.length > 0
-const isHex = (/** @type {unknown} */ value, /** @type {number} */ bytes) => typeof value === 'string' && new RegExp(`^0x[0-9a-fA-F]{${bytes * 2}}$`).test(value)
 
 /** @param {PaymentErrorCodeName} code @param {string} message @param {{ cause?: unknown }} [options] @returns {{ status: 'rejected', error: PaymentError }} */
 const denied = (code, message, options) => ({ status: 'rejected', error: new PaymentError(code, message, options) })
@@ -96,7 +94,7 @@ function checkRules (intent, { networks, assets, rules, budget }) {
     return deny('RECIPIENT_NOT_ALLOWED', 'The recipient is not allowed')
   }
 
-  const asset = assets.find(({ network, contract }) => network === intent.network && sameAddress(contract, intent.asset))
+  const asset = findCatalogAsset(assets, intent.network, intent.asset)
   const maxPerPayment = asset && rules.maxPerPayment[asset.logicalAsset]
   const dailyLimit = asset && budget.dailyLimits[asset.logicalAsset]
   if (!asset || asset.logicalAsset !== intent.assetId || maxPerPayment === undefined || dailyLimit === undefined) {
@@ -196,15 +194,7 @@ export function createAuthorizer (config) {
         fingerprint,
         // validAfter starts CLOCK_SKEW_SECONDS in the past: the day is the one of the moment of signing, not of that margin.
         utcDay: new Date((intent.validAfter + CLOCK_SKEW_SECONDS) * 1000).toISOString().slice(0, 10),
-        network: intent.network,
-        assetId: intent.assetId,
-        contract: intent.asset,
-        amount: intent.amount,
-        payer: intent.payer,
-        payTo: intent.payTo,
-        validAfter: intent.validAfter,
-        validBefore: intent.validBefore,
-        nonce: intent.nonce
+        ...entryOf(intent)
       }, { dailyLimit, observedBalance }))
 
       if (reservation.outcome === 'existing') return { status: 'existing', entry: reservation.entry }
@@ -229,14 +219,14 @@ export function createAuthorizer (config) {
       // even if the caller's object has getters, toJSON or inherited fields that the comparison cannot see.
       try {
         const signature = await account.signTypedData(expected)
-        if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(signature)) {
+        if (!isHex(signature)) {
           throw new Error('The signer did not return a hex signature')
         }
         return { status: 'signed', signature, entry: reservation.entry }
       } catch (error) {
-        // Seen in A1 (docs/compat.md): a denying policy throws PolicyViolationError and nothing was signed. This relies on that
+        // Checked against wdk-policies: a denying policy throws PolicyViolationError and nothing was signed. This relies on that
         // name: a denial wrapped under another name lands in the branch below and stays pending until reconciled (the safe side).
-        if (/** @type {Error} */ (error)?.name === 'PolicyViolationError') {
+        if (isPolicyDenial(error)) {
           return rejectAndRelease('POLICY_DENIED', 'A policy denied the signature', error)
         }
         throw new Error('The signer failed in an unknown way; the payment stays pending', { cause: error })

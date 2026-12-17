@@ -1,5 +1,4 @@
 // Shared contract types. JSDoc only: tsc turns these into types/*.d.ts.
-// Changing a shape here affects both devs, so agree on it first.
 
 /**
  * Network id in CAIP-2 format, e.g. 'eip155:84532' (Base Sepolia).
@@ -44,7 +43,7 @@
  * @property {string[]} allowedOrigins
  * @property {string[]} allowedRecipients
  * @property {Record<string, bigint>} maxPerPayment By logical asset.
- * @property {number} maxValiditySeconds Default for the demo: 300.
+ * @property {number} maxValiditySeconds Required: whole seconds above 0, or creation throws INVALID_CONFIG.
  */
 
 /**

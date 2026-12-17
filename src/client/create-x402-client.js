@@ -1,12 +1,12 @@
-// Owner: Dev 2 (B4, B5). This is the public entry point of the package.
+// This is the public entry point of the package.
 
 import { createAuthorizer } from '../authorization/create-authorizer.js'
-import { assertLimits, CLOCK_SKEW_SECONDS, sameAddress } from '../common.js'
+import { assertLimits, CLOCK_SKEW_SECONDS, isHex, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 import { emitPaymentEvent } from '../events/emit-payment-event.js'
 import { selectFundedOption } from '../networks/select-funded-option.js'
+import { notePendingQuietly, resultOf } from '../payments/attempt.js'
 import { reconcilePayment } from '../reconcile/reconcile-payment.js'
-import { resultOf } from './payment-result.js'
 import { createX402Codec } from './x402-codec.js'
 
 /** @typedef {import('../types.js').NetworkConfig} NetworkConfig */
@@ -43,7 +43,6 @@ import { createX402Codec } from './x402-codec.js'
  */
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000
-const TX_HASH = /^0x[0-9a-fA-F]{64}$/
 
 // An unread body keeps its connection busy until the garbage collector runs.
 const discard = (/** @type {Response} */ response) => { response.body?.cancel().catch(() => {}) }
@@ -109,15 +108,11 @@ export function createX402Client (config) {
     return { status: 'rejected', paymentId, error }
   }
 
-  // The reservation stays open: only B5 can close it, and only with evidence.
+  // The reservation stays open: only reconcile can close it, and only with evidence.
   /** @param {PaymentIntent} intent @param {string} reason @returns {Promise<PaymentResult>} */
   async function pending (intent, reason) {
     const { paymentId, network, assetId, amount } = intent
-    try {
-      await store.notePending({ budgetId: budget.id, paymentId }, reason)
-    } catch {
-      // The reason is informative: failing to save it never changes the payment.
-    }
+    await notePendingQuietly(store, { budgetId: budget.id, paymentId }, reason)
     await emit({ type: 'pending', paymentId, network, assetId, amount, reason })
     return { status: 'pending', paymentId, reason }
   }
@@ -187,7 +182,7 @@ export function createX402Client (config) {
       if (!receipt.success || receipt.network !== intent.network || !sameAddress(receipt.payer, intent.payer)) {
         return await unconfirmed('The receipt does not match this payment')
       }
-      if (receipt.txHash !== undefined && !TX_HASH.test(receipt.txHash)) {
+      if (receipt.txHash !== undefined && !isHex(receipt.txHash, 32)) {
         return await unconfirmed('The receipt has a malformed transaction hash')
       }
 

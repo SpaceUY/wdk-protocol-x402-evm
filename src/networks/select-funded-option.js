@@ -1,7 +1,6 @@
-// Owner: Dev 2 (B2). Consumed by: client (Dev 2).
-// The authorizer (Dev 1) is the source of truth for the rules; this only picks, so it never replaces those checks.
+// The authorizer is the source of truth for the rules; this only picks, so it never replaces those checks.
 
-import { isAddress, sameAddress } from '../common.js'
+import { findCatalogAsset, isAddress, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').NetworkConfig} NetworkConfig */
@@ -27,7 +26,7 @@ function assetOrDiscard (option, { networks, assets, rules }) {
   if (!networks.some(({ network }) => network === option.network)) {
     return new PaymentError('NO_FUNDED_NETWORK', `Network ${option.network} is not configured`)
   }
-  const asset = isAddress(option.asset) && assets.find(({ network, contract }) => network === option.network && sameAddress(contract, option.asset))
+  const asset = isAddress(option.asset) && findCatalogAsset(assets, option.network, option.asset)
   if (!asset) return new PaymentError('UNSUPPORTED_ASSET', `Token ${option.asset} is not in the catalog for ${option.network}`)
   const payTo = isAddress(option.payTo) && rules.allowedRecipients.find((recipient) => sameAddress(recipient, option.payTo))
   if (!payTo) {

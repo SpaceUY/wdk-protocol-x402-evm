@@ -1,6 +1,4 @@
-// Owner: Dev 2 (B5). Consumed by: client (Dev 2).
-
-import { resultOf } from '../client/payment-result.js'
+import { notePendingQuietly, resultOf } from '../payments/attempt.js'
 
 /** @typedef {import('../types.js').SpendKey} SpendKey */
 /** @typedef {import('../types.js').SpendStore} SpendStore */
@@ -90,10 +88,6 @@ export async function reconcilePayment ({ key, store, chain, emit }) {
     await emit({ type: 'released', paymentId, network, assetId, amount })
     return resultOf(closed)
   }
-  try {
-    await store.notePending(key, seen.reason)
-  } catch {
-    // The reason is informative: failing to save it never changes the payment.
-  }
+  await notePendingQuietly(store, key, seen.reason)
   return { status: 'pending', paymentId, reason: seen.reason }
 }

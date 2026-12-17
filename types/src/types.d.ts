@@ -59,7 +59,7 @@ export type Rules = {
      */
     maxPerPayment: Record<string, bigint>;
     /**
-     * Default for the demo: 300.
+     * Required: whole seconds above 0, or creation throws INVALID_CONFIG.
      */
     maxValiditySeconds: number;
 };

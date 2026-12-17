@@ -1,10 +1,9 @@
-// Owner: Dev 2 (B1). Consumed by: client (Dev 2).
 // Isolates the x402 SDK so it can be swapped if the pinned version does not work.
 
 import { decodePaymentRequiredHeader, decodePaymentResponseHeader, encodePaymentSignatureHeader } from '@x402/core/http'
 import { validatePaymentRequired } from '@x402/core/schemas'
 
-import { sameAddress } from '../common.js'
+import { isHex, sameAddress } from '../common.js'
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').NetworkId} NetworkId */
@@ -129,7 +128,7 @@ export function createX402Codec () {
         throw new PaymentError('UNSUPPORTED_ASSET', 'The offer has no EIP-712 domain for the token')
       }
 
-      // shortcut: addresses go as the intent has them (the SDK checksums them), upgrade if the facilitator rejects that in J1.
+      // Addresses go as the intent has them: the SDK checksums them, and the hosted facilitator accepted them on Base Sepolia.
       const authorization = {
         from: intent.payer,
         to: intent.payTo,
@@ -144,7 +143,7 @@ export function createX402Codec () {
         primaryType: 'TransferWithAuthorization',
         message: authorization
       })
-      if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]+$/.test(signature)) {
+      if (!isHex(signature)) {
         throw new Error('sign did not return a hex signature')
       }
 

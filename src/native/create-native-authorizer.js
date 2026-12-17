@@ -1,5 +1,4 @@
-// Owner: Dev 2 (D1).
-
+import { isPolicyDenial } from '../common.js'
 import { PaymentError } from '../errors.js'
 
 /** @typedef {import('../types.js').NetworkId} NetworkId */
@@ -35,7 +34,7 @@ export function createNativeAuthorizer ({ networks, label }) {
       try {
         return /** @type {AuthorizeResult} */ (await protocol.authorizePayment(request))
       } catch (error) {
-        if (/** @type {Error} */ (error)?.name === 'PolicyViolationError') {
+        if (isPolicyDenial(error)) {
           return { status: 'rejected', error: new PaymentError('POLICY_DENIED', 'A policy denied the payment', { cause: error }) }
         }
         throw error

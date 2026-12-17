@@ -152,7 +152,7 @@
 npm install @space-uy/wdk-protocol-x402-evm
 ```
 
-The demo client `with-module.ts` uses this same configuration:
+The demo client `with-module.ts` uses this configuration, with the demo's SQLite store in place of `createMemorySpendStore()`:
 
 ```js
 import { ASSET_CATALOG, createMemorySpendStore, createRpcChainView, createX402Client } from '@space-uy/wdk-protocol-x402-evm'
@@ -500,7 +500,7 @@ The module asks the account for `getAddress`, `getTokenBalance` and `signTypedDa
 
 The [`wdk-x402-demo` evidence page](https://github.com/SpaceUY/wdk-x402-demo/blob/main/docs/evidence.md) lists the transaction hashes. Each Safe payment is a USDC `Transfer` from the Safe's own address and balance, sent by the facilitator with `transferWithAuthorization`.
 
-How a Safe pays: `getAddress()` is the Safe, so the authorization is from the Safe. `signTypedData()` has the owner sign a `SafeMessage` over the EIP-712 hash, which the Safe accepts through `isValidSignature` (ERC-1271), and USDC checks it that way when the facilitator settles. The owner needs no USDC and no ETH, and signing does not use the bundler. The compatibility check is in [docs/compat.md](docs/compat.md).
+How a Safe pays: `getAddress()` is the Safe, so the authorization is from the Safe. `signTypedData()` has the owner sign a `SafeMessage` over the EIP-712 hash, which the Safe accepts through `isValidSignature` (ERC-1271), and USDC checks it that way when the facilitator settles. The owner needs no USDC and no ETH, and signing does not use the bundler. The Safe payments on Base Sepolia are in the demo's [evidence page](https://github.com/SpaceUY/wdk-x402-demo/blob/main/docs/evidence.md).
 
 Not validated, so not supported yet: Safes that are not deployed (their signatures are ERC-6492), Safes with more than one owner or a threshold above 1, delegation, other smart accounts, and Safes on other networks or assets.
 
@@ -557,7 +557,7 @@ Not validated, so not supported yet: Safes that are not deployed (their signatur
   </tr>
   <tr>
     <td valign="top"><strong>Public RPC</strong></td>
-    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined. That RPC (<code>https://sepolia.base.org</code>) also answers <code>eth_getLogs</code> only for ranges of up to 200 blocks, so <code>createRpcChainView</code> searches newest first in pages of <code>logPageBlocks</code> (200 by default) and up to <code>lookbackBlocks</code> back (50,000 by default, about a day on Base). A <code>pending</code> payment whose authorization was used before that stays <code>pending</code>, with its budget reserved and the reason "The authorization is used but no matching transfer was found". To close it, create the chain view with a larger <code>lookbackBlocks</code> and reconcile again (a search that finds nothing makes up to <code>lookbackBlocks / logPageBlocks</code> log requests, 250 by default), or close it in your own store after checking the transaction.</td>
+    <td>The balance is read over RPC. With Base Sepolia's public RPC, one run with a freshly funded account returned <code>NO_FUNDED_NETWORK</code>; the next one worked. The cause was not determined. That RPC (<code>https://sepolia.base.org</code>) also answers <code>eth_getLogs</code> only for ranges of up to 200 blocks, so <code>createRpcChainView</code> searches newest first in pages of <code>logPageBlocks</code> (200 by default) and up to <code>lookbackBlocks</code> back (50,000 by default, about 2.8 hours on Base). A <code>pending</code> payment whose authorization was used before that stays <code>pending</code>, with its budget reserved and the reason "The authorization is used but no matching transfer was found". To close it, create the chain view with a larger <code>lookbackBlocks</code> and reconcile again (a search that finds nothing makes up to <code>lookbackBlocks / logPageBlocks</code> log requests, 250 by default), or close it in your own store after checking the transaction.</td>
   </tr>
 </table>
 
