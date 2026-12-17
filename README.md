@@ -376,7 +376,7 @@ The demo lives in a separate repo, `wdk-x402-demo`: a seller that charges for `G
   </tr>
   <tr>
     <td><strong>Never release or confirm without evidence</strong></td>
-    <td>Local time, a negative answer from the seller, or an RPC error do not release a reservation.</td>
+    <td>Local time, a negative answer from the seller, or an RPC error do not release a reservation. The receipt of the seller counts as evidence to confirm a payment, and <code>reconcile</code> checks the chain before it confirms or releases one.</td>
   </tr>
   <tr>
     <td><strong>Idempotency</strong></td>
@@ -522,6 +522,10 @@ Not validated, so not supported yet: Safes that are not deployed (their signatur
   <tr>
     <td valign="top"><strong>Daily budget trusts the caller</strong></td>
     <td>Each payment is booked on the UTC day of the moment of signing (the intent's <code>validAfter</code> plus its 600 s margin), which whoever calls <code>authorizePayment</code> provides; the module does not compare it with its own clock. <code>client.fetch</code> takes it from the device clock. Code that calls <code>authorizePayment</code> directly can book a payment on another day.</td>
+  </tr>
+  <tr>
+    <td valign="top"><strong>Daily budget at the edge between two days</strong></td>
+    <td>A payment counts on the UTC day it is signed, but the authorization stays valid after that. Around midnight, the cap can be moved over the edge between two days by at most <code>maxValiditySeconds</code> plus 10 minutes (the clock margin of <code>validAfter</code>).</td>
   </tr>
   <tr>
     <td valign="top"><strong>Origin comes from the caller</strong></td>
